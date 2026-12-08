@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>从一块磁盘讲起 · 文件系统图示详解</title>
+<style>
+  :root{
+    --ink:#152238; --ink2:#3b4c66; --muted:#6c7d96; --line:#dfe6f0; --bg:#f5f7fb; --card:#ffffff;
+    --hard:#2563eb; --hard-bg:#eaf1ff; --hard-line:#bcd2ff;
+    --soft:#ea580c; --soft-bg:#fff2e8; --soft-line:#ffd0ab;
+    --data:#0f9b73; --data-bg:#e7f7f1; --data-line:#a7e3cd;
+    --ok:#16a34a; --ok-bg:#e9f7ee; --bad:#dc2626; --bad-bg:#fdecec;
+    --code-bg:#111b2e; --code-ink:#dbe7ff; --code-cm:#7f9bc4; --code-kw:#ffb454;
+    --shadow:0 1px 2px rgba(20,35,60,.05),0 10px 28px rgba(20,35,60,.05);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.85;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1440px;margin:0 auto;padding:0 40px}
+  .en{font-family:"Segoe UI",system-ui,sans-serif;color:var(--muted);font-size:.85em;font-weight:500}
+
+  header.hero{background:var(--ink);color:#fff;padding:58px 0 96px;position:relative;overflow:hidden}
+  header.hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:var(--bg);clip-path:polygon(0 100%,100% 100%,100% 0)}
+  .hero .kicker{font-size:13px;letter-spacing:.16em;color:#9db6dd;font-weight:600}
+  .hero h1{font-size:36px;margin:12px 0 14px;line-height:1.3}
+  .hero p{margin:0;color:#cbd8ee;max-width:770px;font-size:16px}
+  .hero .en{color:#a9c1e6}
+  .hero .quote{margin-top:22px;padding-left:16px;border-left:3px solid #5b8def;color:#e4edff;font-size:16px}
+
+  nav.toc{position:sticky;top:0;z-index:30;background:rgba(245,247,251,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding:9px 22px}
+  nav.toc a{white-space:nowrap;font-size:13px;color:var(--ink2);text-decoration:none;padding:6px 12px;border-radius:8px}
+  nav.toc a:hover{background:#e7edf7;color:var(--ink)}
+
+  main{padding:36px 0 80px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 34px;margin:0 0 24px;box-shadow:var(--shadow)}
+  .chapter{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+  .chapter .num{width:34px;height:34px;border-radius:10px;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+  .chapter .label{font-size:12px;letter-spacing:.14em;color:var(--muted);font-weight:700}
+  h2{font-size:24px;margin:8px 0 14px;line-height:1.4}
+  h3{font-size:17px;margin:26px 0 8px}
+  p{margin:10px 0}
+  .lead{font-size:16px;color:var(--ink2)}
+  .say{color:var(--ink2)}
+  .say b{color:var(--ink)}
+
+  figure{margin:20px 0 10px;text-align:center}
+  figure svg{max-width:100%;height:auto}
+  figcaption{font-size:13px;color:var(--muted);margin-top:8px}
+
+  .note{border-radius:12px;padding:14px 18px;margin:18px 0;font-size:15px;border:1px solid var(--line);background:#f8faff}
+  .note.h{border-color:var(--hard-line);background:var(--hard-bg)}
+  .note.s{border-color:var(--soft-line);background:var(--soft-bg)}
+  .note.d{border-color:var(--data-line);background:var(--data-bg)}
+  .note.warn{border-color:#f6c9c9;background:var(--bad-bg)}
+  .note.ok{border-color:#bfe6cd;background:var(--ok-bg)}
+  .note .tag{font-size:12px;font-weight:700;letter-spacing:.06em;display:inline-block;margin-right:8px;color:var(--muted)}
+  .note.h .tag{color:var(--hard)} .note.s .tag{color:var(--soft)} .note.d .tag{color:var(--data)} .note.warn .tag{color:var(--bad)} .note.ok .tag{color:var(--ok)}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:#fbfcff}
+  .card.h{border-color:var(--hard-line);background:var(--hard-bg)}
+  .card.s{border-color:var(--soft-line);background:var(--soft-bg)}
+  .card h3{margin:0 0 8px;font-size:16px}
+  ul.clean{list-style:none;padding:0;margin:0}
+  ul.clean li{position:relative;padding:6px 0 6px 26px;font-size:14.5px;color:var(--ink2);border-bottom:1px dashed var(--line)}
+  ul.clean li:last-child{border-bottom:0}
+  ul.clean li:before{content:"";position:absolute;left:4px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--hard)}
+  .card.s ul.clean li:before{background:var(--soft)}
+  .no{color:var(--bad);font-weight:600} .yes{color:var(--ok);font-weight:600}
+
+  pre{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:16px 18px;overflow-x:auto;font-family:"Cascadia Code","Consolas","SF Mono",monospace;font-size:13px;line-height:1.7;margin:12px 0}
+  pre .cm{color:var(--code-cm)} pre .kw{color:var(--code-kw)}
+  .codelabel{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.06em;margin-top:20px}
+
+  table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+  th,td{border:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}
+  thead th{background:#eef3fb;color:var(--ink);font-weight:700}
+  tbody tr:nth-child(even){background:#fafbfe}
+  td:first-child{font-weight:600;color:var(--ink);white-space:nowrap}
+  td:nth-child(2){background:rgba(37,99,235,.045)}
+  td:nth-child(3){background:rgba(234,88,12,.045)}
+
+  .demo-controls{display:flex;gap:10px;margin:14px 0;flex-wrap:wrap}
+  .demo-controls button{font:inherit;font-size:14px;font-weight:600;padding:9px 18px;border-radius:9px;border:1px solid var(--line);background:#eef3fb;color:var(--ink);cursor:pointer}
+  .demo-controls button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .demo-controls button:hover{filter:brightness(.96)}
+  .stage-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.stage-grid{grid-template-columns:1fr}}
+  .stage{border:1px solid var(--line);border-radius:12px;padding:16px;background:#fbfcff;transition:background .25s}
+  .stage.h{border-color:var(--hard-line)} .stage.s{border-color:var(--soft-line)}
+  .stage h4{margin:0 0 12px;font-size:15px}
+  .node-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0}
+  .node{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font-size:12.5px;font-family:"Cascadia Code","Consolas",monospace}
+  .node.inode{background:var(--hard-bg);border-color:var(--hard-line)}
+  .node.soft{background:var(--soft-bg);border-color:var(--soft-line)}
+  .node.data{background:var(--data-bg);border-color:var(--data-line)}
+  .arrow{color:var(--muted);font-size:15px}
+  .stage .result{margin-top:12px;font-size:13.5px;font-weight:600;padding:9px 12px;border-radius:8px;background:var(--ok-bg);color:var(--ok);transition:all .25s}
+  .stage.s .result{background:var(--bad-bg);color:var(--bad)}
+  .stage.kill .chain{opacity:.4;filter:grayscale(.7)}
+  .stage.s.kill .node.data{background:#f3f4f6;border-color:#d1d5db}
+  .stage.h.kill .result{background:var(--ok-bg);color:var(--ok)}
+
+  .steps{counter-reset:st;list-style:none;padding:0;margin:16px 0}
+  .steps li{position:relative;padding:10px 0 10px 46px;border-bottom:1px dashed var(--line);color:var(--ink2);font-size:15px}
+  .steps li:last-child{border-bottom:0}
+  .steps li:before{counter-increment:st;content:counter(st);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+
+  .summary{background:var(--ink);color:#fff;border:0}
+  .summary h2,.summary .label{color:#fff}
+  .summary .chapter .num{background:#fff;color:var(--ink)}
+  .summary .line{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.14);font-size:15.5px}
+  .summary .line:last-child{border-bottom:0}
+  .summary b{color:#8fb6ff} .summary .line.s b{color:#ffb278}
+  footer{text-align:center;color:var(--muted);font-size:12.5px;padding:0 0 40px}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">LINUX 文件系统 · FILE SYSTEM · 从本源讲起</div>
+    <h1>从一块磁盘讲起</h1>
+    <p>这一讲不拿术语开场。我们顺着这条线慢慢走：磁盘怎么存东西 → 人怎么找到它 → 朴素办法撞上什么麻烦 → 文件系统怎么拆解这个问题 → 两种链接如何顺势长出来。走到最后，你会觉得它们本来就该长成那样。</p>
+    <div class="quote">读法提醒：文中每个名词，都在它<b style="color:#fff">第一次出现的地方</b>讲清楚；在那之前，我们只用大白话描述。</div>
+  </div>
+</header>
+
+<nav class="toc"><div class="wrap">
+  <a href="#origin">0 磁盘与名字</a>
+  <a href="#naive">1 朴素的麻烦</a>
+  <a href="#inodeCh">2 inode 诞生</a>
+  <a href="#access">3 访问三步</a>
+  <a href="#fs">4 分区与文件系统</a>
+  <a href="#hard">5 硬链接 Hard Link</a>
+  <a href="#soft">6 软链接 Symbolic Link</a>
+  <a href="#delete">7 删源对比</a>
+  <a href="#relative">8 相对路径坑</a>
+  <a href="#compare">9 对比总表</a>
+  <a href="#choose">10 怎么选</a>
+  <a href="#summary">总结</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="origin">
+  <div class="chapter"><div class="num">0</div><div class="label">第 0 站 · WHERE IT BEGINS</div></div>
+  <h2>磁盘不认识名字，它只认识编号</h2>
+  <p class="say">想象把磁盘打开，里面是一大片带编号的小格子。每个格子能装一点数据，编号就是它的<b>地址（Address）</b>。一个<b>文件（File）</b>，其实就是占了其中某几个格子。</p>
+  <figure>
+    <svg viewBox="0 0 900 250" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>磁盘是一堆带编号的数据块</title>
+      <desc>磁盘由许多带编号的小格子组成，这些格子叫数据块，一个文件占用其中几个块。</desc>
+      <text x="450" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#152238">磁盘内部：一大片带编号的小格子</text>
+      <g font-family="monospace" font-size="12" text-anchor="middle">
+        <g fill="#6c7d96">
+          <rect x="70" y="60" width="88" height="40" rx="6" fill="#f1f5fb" stroke="#c6d4e8"/><text x="114" y="85" fill="#6c7d96">99</text>
+          <rect x="168" y="60" width="88" height="40" rx="6" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/><text x="212" y="85" fill="#0f9b73">100</text>
+          <rect x="266" y="60" width="88" height="40" rx="6" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/><text x="310" y="85" fill="#0f9b73">101</text>
+          <rect x="364" y="60" width="88" height="40" rx="6" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/><text x="408" y="85" fill="#0f9b73">102</text>
+          <rect x="462" y="60" width="88" height="40" rx="6" fill="#f1f5fb" stroke="#c6d4e8"/><text x="506" y="85" fill="#6c7d96">103</text>
+          <rect x="560" y="60" width="88" height="40" rx="6" fill="#f1f5fb" stroke="#c6d4e8"/><text x="604" y="85" fill="#6c7d96">104</text>
+          <rect x="658" y="60" width="88" height="40" rx="6" fill="#f1f5fb" stroke="#c6d4e8"/><text x="702" y="85" fill="#6c7d96">105</text>
+        </g>
+      </g>
+      <text x="450" y="132" text-anchor="middle" font-size="14" fill="#0f9b73" font-weight="700">这些小格子叫「数据块 Data Block」</text>
+      <text x="450" y="158" text-anchor="middle" font-size="13.5" fill="#3b4c66">绿色三格（100、101、102）合起来，就是一个文件的内容</text>
+      <line x1="300" y1="102" x2="300" y2="176" stroke="#0f9b73" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+      <line x1="408" y1="102" x2="408" y2="176" stroke="#0f9b73" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+      <rect x="255" y="180" width="390" height="42" rx="9" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/>
+      <text x="450" y="207" text-anchor="middle" font-size="13.5" font-family="monospace" fill="#0f9b73">文件的内容 = 块 100 + 块 101 + 块 102</text>
+    </svg>
+    <figcaption>磁盘只认地址。要读文件，得知道它占了哪几个块。</figcaption>
+  </figure>
+
+  <h3>人记不住地址，给普通文件建一条三级链</h3>
+  <p class="say">让人去记"块 100、101、102"太难了。于是我们给这份数据起个人能读懂的名字，比如 <b>a.txt</b>。可名字只是给人看的——系统读文件时，终究得知道数据放在哪几个块上。怎么办？计算机在中间加了一层：给文件办一张<b>身份卡</b>，卡上记着元数据（大小、权限、时间等描述信息），并写明内容放在哪几个块；名字只负责指向这张卡。这一层有个正式名字，叫 <b>inode（索引节点，index node）</b>。</p>
+  <p class="say">于是，一个普通文件就拆成三级，一级扣一级：<b>文件名</b>（a.txt，人记的）→ <b>inode</b>（编号 1001，文件的身份卡）→ <b>数据块 Data Block</b>（100、101、102，装内容）。人输入名字，系统凭名字找到 inode 卡，卡上再告诉它去哪几个块取内容。下面这张图，把这三级一次画清楚。</p>
+  <figure>
+    <svg viewBox="0 0 1024 576" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>普通文件的三级关系：文件名 → inode → 数据块</title>
+      <desc>普通文件分三级：文件名 a.txt 是第一级，凭它找到 inode 身份卡（编号1001）；卡上记着数据块指针，凭指针找到数据块100/101/102，里面装着内容 hello。</desc>
+      <defs>
+        <marker id="fchain" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#6c7d96" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <text x="512" y="50" text-anchor="middle" font-size="22" font-weight="700" fill="#152238">普通文件的三级关系：文件名 → inode → 数据块</text>
+
+      <rect x="15" y="88" width="290" height="320" rx="16" fill="#eef3fb" stroke="#bcd2ff" stroke-width="2"/>
+      <text x="160" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#152238">① 文件名 File Name</text>
+      <text x="160" y="200" text-anchor="middle" font-size="26" font-family="monospace" font-weight="700" fill="#2563eb">a.txt</text>
+      <text x="160" y="245" text-anchor="middle" font-size="16" fill="#6c7d96">人记的名字</text>
+      <text x="160" y="285" text-anchor="middle" font-size="15" fill="#3b4c66">输入它来找到文件</text>
+      <line x1="85" y1="310" x2="235" y2="310" stroke="#bcd2ff" stroke-width="1.5" fill="none"/>
+      <text x="160" y="352" text-anchor="middle" font-size="17" font-weight="700" fill="#2563eb">第一级</text>
+
+      <line x1="312" y1="248" x2="360" y2="248" stroke="#2563eb" stroke-width="2.5" marker-end="url(#fchain)" fill="none"/>
+      <text x="336" y="222" text-anchor="middle" font-size="14" fill="#2563eb">凭名字</text>
+      <text x="336" y="282" text-anchor="middle" font-size="14" fill="#2563eb">找卡</text>
+
+      <rect x="367" y="88" width="290" height="320" rx="16" fill="#eaf1ff" stroke="#2563eb" stroke-width="2"/>
+      <text x="512" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#152238">② inode 身份卡</text>
+      <text x="512" y="200" text-anchor="middle" font-size="26" font-family="monospace" font-weight="700" fill="#2563eb">编号 1001</text>
+      <text x="512" y="245" text-anchor="middle" font-size="16" fill="#6c7d96">元数据 + 数据块指针</text>
+      <text x="512" y="285" text-anchor="middle" font-size="15" fill="#3b4c66">记录内容在哪几个块</text>
+      <line x1="437" y1="310" x2="587" y2="310" stroke="#bcd2ff" stroke-width="1.5" fill="none"/>
+      <text x="512" y="352" text-anchor="middle" font-size="17" font-weight="700" fill="#2563eb">第二级</text>
+
+      <line x1="664" y1="248" x2="712" y2="248" stroke="#0f9b73" stroke-width="2.5" marker-end="url(#fchain)" fill="none"/>
+      <text x="688" y="222" text-anchor="middle" font-size="14" fill="#0f9b73">凭指针</text>
+      <text x="688" y="282" text-anchor="middle" font-size="14" fill="#0f9b73">找块</text>
+
+      <rect x="719" y="88" width="290" height="320" rx="16" fill="#e7f7f1" stroke="#0f9b73" stroke-width="2"/>
+      <text x="864" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#152238">③ 数据块 Data Block</text>
+      <text x="864" y="200" text-anchor="middle" font-size="26" font-family="monospace" font-weight="700" fill="#0f9b73">100/101/102</text>
+      <text x="864" y="245" text-anchor="middle" font-size="16" fill="#6c7d96">装内容 hello</text>
+      <text x="864" y="285" text-anchor="middle" font-size="15" fill="#3b4c66">真正存放字节的地方</text>
+      <line x1="789" y1="310" x2="939" y2="310" stroke="#bcd2ff" stroke-width="1.5" fill="none"/>
+      <text x="864" y="352" text-anchor="middle" font-size="17" font-weight="700" fill="#0f9b73">第三级</text>
+
+      <text x="512" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#152238">人只记第一级（文件名），系统走完三级才拿到内容</text>
+      <text x="512" y="516" text-anchor="middle" font-size="16" fill="#6c7d96">1001 是 inode 编号，100/101/102 是数据块编号——两套号各管一跳，后面细说</text>
+    </svg>
+    <figcaption>一个普通文件 = 文件名 → inode → 数据块。人按名字访问，系统沿这条链找到内容。</figcaption>
+  </figure>
+  <div class="note h"><span class="tag">inode 不装内容</span>inode 卡上只有元数据（权限、大小、时间）和"数据块指针"，<b>文件内容始终在数据块里</b>。inode 只是知道内容在哪儿。</div>
+  <h3>为什么非要三级，两级行不行？</h3>
+  <p class="say">只为了读出一个文件，两级其实够用：文件名旁边直接写上块号，系统照样能取到内容。真正逼出中间那层的，不是"怎么读"，而是"<b>一份数据想有两个名字</b>"——权限、大小、修改时间这些信息挂在哪个名字上都不合适，两份名字各存一套就会不同步。第 1 站会把这份麻烦完整摆出来；这里先记住结论：<b>把身份单独抽出来成一张卡，多个名字才可能共享同一份文件</b>，这正是硬链接的根基。</p>
+  <p class="say">三级就是这样来的：<b>文件名</b>只管指向卡，<b>inode</b> 卡统一存元数据和块指针，<b>数据块</b>只管装内容。各司其职，后面两种链接才顺理成章地长出来。</p>
+  <p class="say">记住这条三级链，下面看目录就轻松了——<b>目录其实就是一种文件</b>，走的是一模一样的三级。</p>
+  <h3>再看目录：同样的三级，只是末端装的是清单</h3>
+  <p class="say">书本开头的目录把章名和页码排在一起，手机通讯录把姓名和号码排在一起——<b>目录（Directory）的本事，就是把一堆名字编排成清单，让人按名字快速找到背后的东西</b>。计算机里的目录也是这个思路，而且它本身就是一种文件：它有自己的名字、有自己的 inode、也有自己的数据块，三级链和普通文件完全一样。<b>区别只在最后一级</b>：普通文件的数据块装文件内容，<b>目录的数据块装的正是那张清单</b>——清单上一行行都是"名字 → 编号"，这叫<b>目录条目（Directory Entry）</b>，比如 a.txt → 1001 就是 /home/user/ 这张清单里的一行。</p>
+  <p class="say">这里有个容易忽略的点：<b>目录本身，在它的上一级目录眼里，也就是一个名字</b>。就像 a.txt 是 /home/user/ 表里的一行，/opt/demo/longpath 这个目录在它的父目录表里，也只是 longpath → 2001 这样一行——目录名在这里和普通文件名没两样，都是一行"名字 → 编号"，2001 就是这个目录自己的 inode 编号。下面把目录也画成和上面一样的横向三级，两图对照着看，就明白“目录的数据块装的是目录表”指什么。</p>
+  <figure>
+    <svg viewBox="0 0 1024 576" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>目录这条链：和普通文件一模一样的三级，只是末端装清单</title>
+      <desc>目录名 longpath 走同样的三级：①名字 longpath（在父目录 /opt/demo 表里是一行 longpath→2001）→ ②目录 inode 卡 2001 → ③数据块 400/401，块里装着 longpath 的目录表（note.txt→7105、sub→7106）。结构与普通文件三级链完全相同，只是末端装的是清单。</desc>
+      <defs>
+        <marker id="dirh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#6c7d96" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <text x="512" y="50" text-anchor="middle" font-size="22" font-weight="700" fill="#152238">目录这条链：和普通文件一模一样的三级，只是末端装的是清单</text>
+
+      <rect x="15" y="88" width="290" height="320" rx="16" fill="#eef3fb" stroke="#bcd2ff" stroke-width="2"/>
+      <text x="160" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#152238">① 名字 Name</text>
+      <text x="160" y="200" text-anchor="middle" font-size="26" font-family="monospace" font-weight="700" fill="#2563eb">longpath</text>
+      <text x="160" y="245" text-anchor="middle" font-size="16" fill="#6c7d96">目录在父目录里的名字</text>
+      <text x="160" y="285" text-anchor="middle" font-size="15" fill="#3b4c66">父目录表里的一行 longpath→2001</text>
+      <line x1="85" y1="310" x2="235" y2="310" stroke="#bcd2ff" stroke-width="1.5" fill="none"/>
+      <text x="160" y="352" text-anchor="middle" font-size="17" font-weight="700" fill="#2563eb">第一级</text>
+
+      <line x1="312" y1="248" x2="360" y2="248" stroke="#2563eb" stroke-width="2.5" marker-end="url(#dirh)" fill="none"/>
+      <text x="336" y="222" text-anchor="middle" font-size="14" fill="#2563eb">凭名字</text>
+      <text x="336" y="282" text-anchor="middle" font-size="14" fill="#2563eb">找卡</text>
+
+      <rect x="367" y="88" width="290" height="320" rx="16" fill="#eaf1ff" stroke="#2563eb" stroke-width="2"/>
+      <text x="512" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#152238">② 目录 inode 卡</text>
+      <text x="512" y="200" text-anchor="middle" font-size="26" font-family="monospace" font-weight="700" fill="#2563eb">编号 2001</text>
+      <text x="512" y="245" text-anchor="middle" font-size="16" fill="#6c7d96">元数据 + 数据块指针</text>
+      <text x="512" y="285" text-anchor="middle" font-size="15" fill="#3b4c66">记录目录表在哪几个块</text>
+      <line x1="437" y1="310" x2="587" y2="310" stroke="#bcd2ff" stroke-width="1.5" fill="none"/>
+      <text x="512" y="352" text-anchor="middle" font-size="17" font-weight="700" fill="#2563eb">第二级</text>
+
+      <line x1="664" y1="248" x2="712" y2="248" stroke="#0f9b73" stroke-width="2.5" marker-end="url(#dirh)" fill="none"/>
+      <text x="688" y="222" text-anchor="middle" font-size="14" fill="#0f9b73">凭指针</text>
+      <text x="688" y="282" text-anchor="middle" font-size="14" fill="#0f9b73">找块</text>
+
+      <rect x="719" y="88" width="290" height="320" rx="16" fill="#e7f7f1" stroke="#0f9b73" stroke-width="2"/>
+      <text x="864" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#152238">③ 数据块 Data Block</text>
+      <text x="864" y="200" text-anchor="middle" font-size="26" font-family="monospace" font-weight="700" fill="#0f9b73">400 / 401</text>
+      <text x="864" y="245" text-anchor="middle" font-size="16" fill="#6c7d96">装 longpath 的目录表</text>
+      <text x="864" y="285" text-anchor="middle" font-size="15" font-family="monospace" fill="#0f9b73">note.txt→7105  sub→7106</text>
+      <line x1="789" y1="310" x2="939" y2="310" stroke="#bcd2ff" stroke-width="1.5" fill="none"/>
+      <text x="864" y="352" text-anchor="middle" font-size="17" font-weight="700" fill="#0f9b73">第三级</text>
+
+      <text x="512" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#152238">和上页对照：三级结构完全一样，只有第三级装的东西不同</text>
+      <text x="512" y="516" text-anchor="middle" font-size="16" fill="#6c7d96">普通文件装的是文件内容；目录装的是"名字 → 编号"的清单</text>
+    </svg>
+    <figcaption>目录也走同样的横向三级：longpath（父目录表里的一行）→ 凭 2001 找到目录 inode 卡 → 凭指针到数据块 400/401 → 块里装着 longpath 的目录表（note.txt、sub 各指向自己的 inode）。与上一张普通文件图对照，结构完全相同。</figcaption>
+  </figure>
+  <p class="say">图里那个 <b>/opt/demo/longpath</b>，就是路径层级较深的目录，后面叫它"长目录"。记住它：在父目录 /opt/demo 的表里，它只是 <b>longpath → 2001</b> 这样一行，2001 是这个目录自己的 inode 编号。</p>
+  <div class="note d"><span class="tag">第 0 站的收获</span>一条三级链走天下：<b>普通文件</b>是"文件名 → inode → 数据块（装内容）"，<b>目录</b>是"目录名 → 目录 inode → 数据块（装清单）"。三级结构完全一样，只是最后一级装的东西不同。接下来所有内容，都建立在这条链上。</div>
+</section>
+
+<section id="naive">
+  <div class="chapter"><div class="num">1</div><div class="label">第 1 站 · THE NAIVE WAY</div></div>
+  <h2>回头看：为什么非要拆成三级？</h2>
+  <p class="say">上一站已经看清，文件被拆成"文件名 → inode → 数据块"三级。为什么要这么麻烦？假如不拆——把大小、权限、时间、块地址全都塞进文件名里，看起来简单直接，可很快就会撞上麻烦。</p>
+  <figure>
+    <svg viewBox="0 0 900 320" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>朴素方案与三个麻烦</title>
+      <desc>文件名塞进全部信息后，遇到一份数据想有两个名字、文件名又大又乱、改名笨重三个麻烦。</desc>
+      <rect x="35" y="52" width="450" height="230" rx="12" fill="#fdecec" stroke="#dc2626" stroke-width="1.5"/>
+      <text x="260" y="82" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">文件名：什么都塞进去</text>
+      <rect x="60" y="100" width="400" height="72" rx="8" fill="#fff" stroke="#dc2626"/>
+      <text x="76" y="122" font-size="12.5" font-family="monospace" fill="#152238">a.txt | 100字节 | rw-r--r-- | 块100,101,102 | 时间…</text>
+      <text x="76" y="148" font-size="12.5" font-family="monospace" fill="#152238"></text>
+      <text x="260" y="196" text-anchor="middle" font-size="13" fill="#dc2626">想给同一份数据起第二个名字？</text>
+      <text x="260" y="222" text-anchor="middle" font-size="13" fill="#dc2626">这一整套信息就得抄一份，改一处还要改另一处</text>
+      <text x="260" y="252" text-anchor="middle" font-size="12.5" fill="#6c7d96">一旦漏改，数据就乱了</text>
+
+      <rect x="520" y="52" width="345" height="230" rx="12" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+      <text x="692" y="82" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">马上撞上三个麻烦</text>
+      <text x="540" y="122" font-size="13.5" font-weight="700" fill="#dc2626">麻烦 1 · 一份数据想要两个名字</text>
+      <text x="540" y="145" font-size="12.5" fill="#3b4c66">信息抄两份，不同步就出错</text>
+      <text x="540" y="181" font-size="13.5" font-weight="700" fill="#dc2626">麻烦 2 · 文件名又大又乱</text>
+      <text x="540" y="204" font-size="12.5" fill="#3b4c66">只想查个名字，却要加载一堆属性</text>
+      <text x="540" y="240" font-size="13.5" font-weight="700" fill="#dc2626">麻烦 3 · 改名很笨重</text>
+      <text x="540" y="263" font-size="12.5" fill="#3b4c66">信息绑在名字上，改名要整套搬</text>
+    </svg>
+    <figcaption>把元信息绑在名字上，牵一发动全身。</figcaption>
+  </figure>
+  <div class="note warn"><span class="tag">一份数据想有两个名字</span>这是三个麻烦里最要紧的一个：同一份数据，希望能有两个名字指向它。</div>
+</section>
+
+<section id="inodeCh">
+  <div class="chapter"><div class="num">2</div><div class="label">第 2 站 · THE SPLIT</div></div>
+  <h2>两套编号，各管一跳</h2>
+  <p class="say">第 0 站那张三级图里出现了两组数字：卡上的 <b>1001</b> 和卡里的 <b>100、101、102</b>。这一站把它们彻底分清——<b>前者是 inode 编号（档案卡的号），后者是数据块编号（磁盘格子的号）</b>，两套号各管一跳，数值上毫无关系。这套设计的要点是：目录条目只留"名字 → 编号"，其余信息搬进 inode 卡。</p>
+  <figure>
+    <svg viewBox="0 0 900 330" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>两套编号的接力关系</title>
+      <desc>目录条目存 inode 编号 1001，凭它找到 inode 档案卡；档案卡里的数据块指针存块编号 100、101、102，凭它找到真正装内容的数据块。两套编号各管一跳。</desc>
+      <defs>
+        <marker id="ai" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#6c7d96" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <text x="450" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#152238">两套编号，各管一跳（别把它们当成一回事）</text>
+
+      <rect x="30" y="55" width="240" height="205" rx="12" fill="#eef3fb" stroke="#bcd2ff" stroke-width="1.5"/>
+      <text x="150" y="85" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">① 目录条目</text>
+      <rect x="50" y="105" width="200" height="42" rx="7" fill="#fff" stroke="#bcd2ff"/>
+      <text x="150" y="132" text-anchor="middle" font-size="14" font-family="monospace" fill="#2563eb" font-weight="700">a.txt → 1001</text>
+      <text x="150" y="175" text-anchor="middle" font-size="12.5" fill="#3b4c66">这里的 1001 是 inode 编号</text>
+      <text x="150" y="200" text-anchor="middle" font-size="12.5" fill="#6c7d96">不是数据块的编号</text>
+      <text x="150" y="235" text-anchor="middle" font-size="12" fill="#6c7d96">目录只存"名字 → 编号"</text>
+
+      <line x1="272" y1="150" x2="336" y2="150" stroke="#2563eb" stroke-width="1.5" marker-end="url(#ai)" fill="none"/>
+      <text x="304" y="128" text-anchor="middle" font-size="11" fill="#2563eb">凭 1001 找卡</text>
+
+      <rect x="340" y="55" width="230" height="205" rx="12" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+      <text x="455" y="85" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">② inode 档案卡</text>
+      <text x="455" y="112" text-anchor="middle" font-size="12" fill="#2563eb" font-weight="700">卡号 = 1001（和目录里同一个）</text>
+      <text x="455" y="139" text-anchor="middle" font-size="11.5" fill="#6c7d96">元数据：权限 / 大小 / 时间…</text>
+      <rect x="352" y="154" width="206" height="44" rx="7" fill="#fff" stroke="#2563eb"/>
+      <text x="455" y="181" text-anchor="middle" font-size="13" font-family="monospace" fill="#0f9b73">指针 = 100, 101, 102</text>
+      <text x="455" y="218" text-anchor="middle" font-size="12" fill="#3b4c66">指针里装的是「块编号」</text>
+      <text x="455" y="243" text-anchor="middle" font-size="11.5" fill="#6c7d96">卡上写着内容在哪儿</text>
+
+      <line x1="572" y1="150" x2="636" y2="150" stroke="#0f9b73" stroke-width="1.5" marker-end="url(#ai)" fill="none"/>
+      <text x="604" y="128" text-anchor="middle" font-size="11" fill="#0f9b73">凭块号找内容</text>
+
+      <rect x="640" y="55" width="230" height="205" rx="12" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/>
+      <text x="755" y="85" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">③ 数据块 Data Block</text>
+      <rect x="660" y="105" width="190" height="42" rx="7" fill="#fff" stroke="#0f9b73"/>
+      <text x="755" y="132" text-anchor="middle" font-size="13" font-family="monospace" fill="#0f9b73">块 100 / 101 / 102</text>
+      <text x="755" y="175" text-anchor="middle" font-size="12.5" fill="#3b4c66">这才是装内容的格子</text>
+      <text x="755" y="200" text-anchor="middle" font-size="12.5" fill="#6c7d96">内容：hello</text>
+      <text x="755" y="235" text-anchor="middle" font-size="12" fill="#6c7d96">100/101/102 才是块编号</text>
+
+      <text x="450" y="292" text-anchor="middle" font-size="13" font-weight="700" fill="#152238">目录里的 1001 = 卡的编号；卡里的 100/101/102 = 数据块的编号</text>
+      <text x="450" y="316" text-anchor="middle" font-size="12.5" fill="#6c7d96">两个编号数值上毫无关系：一个用来找卡，一个用来找内容</text>
+    </svg>
+    <figcaption>箭头所指的 1001 是 inode 编号；数据块另有自己的编号（100/101/102），记在 inode 卡的指针里。</figcaption>
+  </figure>
+
+  <h3>两套编号的关系：两跳接力</h3>
+  <table>
+    <thead><tr><th>对比项</th><th>inode 编号 Inode Number</th><th>数据块编号 Block Number</th></tr></thead>
+    <tbody>
+      <tr><td>本例数值</td><td>1001</td><td>100、101、102</td></tr>
+      <tr><td>是什么</td><td>档案卡的编号，文件的身份证</td><td>磁盘格子的编号，内容的位置</td></tr>
+      <tr><td>谁存着它</td><td>目录条目里（a.txt → 1001）</td><td>inode 卡的"数据块指针"里</td></tr>
+      <tr><td>用来干嘛</td><td>凭它找到那张卡（第一跳）</td><td>凭它找到装内容的格子（第二跳）</td></tr>
+      <tr><td>会变吗</td><td>文件一生不变，改名也不变</td><td>内容增长、重写后可能变</td></tr>
+      <tr><td>两者关系</td><td colspan="2">两跳接力、数值无关：1001 帮你找到卡，卡里的 100/101/102 帮你找到内容</td></tr>
+    </tbody>
+  </table>
+  <div class="note d"><span class="tag">打个比方</span>目录像一块<b>取件码牌</b>（1001），凭它找到<b>快递柜</b>（inode 卡）；柜门上贴着纸条"内容在 100、101、102 号格子"，你按这个号去<b>货架</b>（数据块）拿东西。取件码 1001 和货架号 100/101/102 是两套编号，不该混为一谈。</div>
+
+  <h3>这一分，顺手解决了三个麻烦</h3>
+  <ol class="steps">
+    <li><b>麻烦 2 解决</b>：目录只维护映射，不再堆属性，变得紧凑、查找更快。</li>
+    <li><b>麻烦 3 解决</b>：改名只换目录里那行的名字，inode 卡片一动不动——所以 Linux 重命名特别快。</li>
+    <li><b>删除有章法</b>：删名字只擦掉目录那一行；指向它的名字数减 1，归零且没人打开时，才回收这张卡和数据块（回收：把它们标记为空闲，可以分给别的文件用）。</li>
+  </ol>
+  <div class="note ok"><span class="tag">回头看麻烦 1</span>麻烦 1（一份数据想要两个名字）也在这套设计里找到了答案：目录里完全可以再写一行名字，指向同一个编号，两个名字便共用一份数据。</div>
+</section>
+
+<section id="access">
+  <div class="chapter"><div class="num">3</div><div class="label">第 3 站 · THE LOOKUP</div></div>
+  <h2>现在，把访问文件的过程走一遍</h2>
+  <p class="say">地基打好了，我们来看一次完整的读取。当你在终端敲下 <b>cat a.txt</b>，系统并不是"直接看到内容"，而是规规矩矩走三步。</p>
+  <figure>
+    <svg viewBox="0 0 900 230" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>访问文件的三步</title>
+      <desc>系统先查目录得到 inode 编号，再读 inode 里的数据块指针，最后从数据块取出内容。</desc>
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#6c7d96" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <g font-family="monospace" font-size="13" fill="#152238">
+        <rect x="35" y="60" width="215" height="70" rx="10" fill="#eef3fb" stroke="#bcd2ff" stroke-width="1.5"/>
+        <text x="142" y="88" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700">第 1 步 · 查目录</text>
+        <text x="142" y="112" text-anchor="middle">a.txt → 编号 1001</text>
+        <rect x="330" y="60" width="235" height="70" rx="10" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="447" y="88" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700">第 2 步 · 读档案卡</text>
+        <text x="447" y="112" text-anchor="middle">1001 的指针 → 块 100</text>
+        <rect x="645" y="60" width="215" height="70" rx="10" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/>
+        <text x="752" y="88" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700">第 3 步 · 取内容</text>
+        <text x="752" y="112" text-anchor="middle">块 100 → "hello"</text>
+      </g>
+      <line x1="252" y1="95" x2="326" y2="95" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a1)" fill="none"/>
+      <line x1="567" y1="95" x2="641" y2="95" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a1)" fill="none"/>
+      <text x="450" y="175" text-anchor="middle" font-size="13" fill="#6c7d96">记住这三步：两种链接都要走这条路，只是各自在某一站换了个走法</text>
+    </svg>
+    <figcaption>第 1 步"查目录"给什么，决定了后面走向哪里。</figcaption>
+  </figure>
+
+  <h3>亲眼看看编号</h3>
+  <div class="codelabel">查看 inode 编号</div>
+<pre>echo "hello" &gt; a.txt   <span class="cm"># 创建一个文件 a.txt，写入 hello（&gt; 为覆盖写入）</span>
+ls -li a.txt            <span class="cm"># -l 长格式 + -i 显示编号；第一列就是 inode 编号，如 1001</span></pre>
+</section>
+
+<section id="fs">
+  <div class="chapter"><div class="num">4</div><div class="label">第 4 站 · TERRITORY</div></div>
+  <h2>编号只在"自己的地盘"里有效</h2>
+  <p class="say">讲硬链接之前，还差一块拼图。我们一直说"编号 1001 指向一张卡"——可磁盘上不止一块空间。先弄明白两件事：<b>分区（Partition）</b>和<b>文件系统（File System）</b>。</p>
+
+  <h3>分区：把一块磁盘切成几块独立区域</h3>
+  <p class="say">一块物理磁盘可以切成几段，每段当作独立的空间来用，这就是<b>分区（Partition）</b>。像一栋楼隔成几套房子，每套有自己的门牌号体系，A 套的 101 和 B 套的 101 不是同一个房间。</p>
+
+  <h3>文件系统：在一块分区上铺一套管理规则</h3>
+  <p class="say">一块分区要能存文件，得先"格式化"，也就是在上面铺一套管理规则——格子怎么编、档案卡怎么编、目录怎么组织。这套规则叫<b>文件系统（File System）</b>，常见的有 ext4、xfs、NTFS。<b>关键点：每套文件系统有自己独立的一套 inode 编号。</b></p>
+
+  <figure>
+    <svg viewBox="0 0 900 310" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>两个分区各有独立编号体系</title>
+      <desc>磁盘切成分区A和分区B，各铺一套文件系统，两者都有 inode 1001 但指向各自的数据块，互不相认。</desc>
+      <text x="450" y="28" text-anchor="middle" font-size="15" font-weight="700" fill="#152238">一块磁盘 → 两个分区 → 两套独立的编号体系</text>
+
+      <rect x="35" y="50" width="385" height="205" rx="12" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+      <text x="227" y="80" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">分区 A · 文件系统 A（如 ext4）</text>
+      <text x="227" y="106" text-anchor="middle" font-size="12.5" fill="#6c7d96">自己的一套 inode 编号表</text>
+      <rect x="65" y="122" width="325" height="48" rx="8" fill="#fff" stroke="#2563eb"/>
+      <text x="227" y="151" text-anchor="middle" font-size="13" font-family="monospace" fill="#152238">a.txt → inode 1001 → 块 100</text>
+      <text x="227" y="198" text-anchor="middle" font-size="12.5" fill="#3b4c66">这里的 1001 指向 A 分区的卡</text>
+      <text x="227" y="226" text-anchor="middle" font-size="12" fill="#2563eb">编号只在 A 的地盘里有意义</text>
+
+      <line x1="440" y1="55" x2="440" y2="250" stroke="#dc2626" stroke-width="2" stroke-dasharray="7 5"/>
+      <text x="450" y="160" text-anchor="middle" font-size="12" fill="#dc2626" transform="rotate(90 450 160)">边界：编号不通用</text>
+
+      <rect x="480" y="50" width="385" height="205" rx="12" fill="#fff2e8" stroke="#ea580c" stroke-width="1.5"/>
+      <text x="672" y="80" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">分区 B · 文件系统 B（如 xfs）</text>
+      <text x="672" y="106" text-anchor="middle" font-size="12.5" fill="#6c7d96">另一套独立的 inode 编号表</text>
+      <rect x="510" y="122" width="325" height="48" rx="8" fill="#fff" stroke="#ea580c"/>
+      <text x="672" y="151" text-anchor="middle" font-size="13" font-family="monospace" fill="#152238">b.txt → inode 1001 → 块 500</text>
+      <text x="672" y="198" text-anchor="middle" font-size="12.5" fill="#3b4c66">这里的 1001 指向 B 分区的卡</text>
+      <text x="672" y="226" text-anchor="middle" font-size="12" fill="#ea580c">编号只在 B 的地盘里有意义</text>
+
+      <text x="450" y="282" text-anchor="middle" font-size="13.5" font-weight="700" fill="#152238">两个 1001 长得一样，却各指各的卡、各管各的数据</text>
+      <text x="450" y="303" text-anchor="middle" font-size="12.5" fill="#6c7d96">编号不是全局的——这是理解"为什么不能跨分区"的钥匙</text>
+    </svg>
+    <figcaption>编号 1001 在 A、B 两区都可能出现，但指向完全不同的档案卡。</figcaption>
+  </figure>
+
+  <div class="note warn"><span class="tag">关键结论</span><b>编号只在它所属的文件系统（分区）内有意义。</b>出了这个地盘，"1001"这个数字就可能被另一套系统解释成完全不同的文件。</div>
+
+  <h3>各分区怎么拼成"一棵树"？挂载点</h3>
+  <p class="say">还有最后一个前置概念。虽然每个分区各有自己的编号体系，但你在 Linux 里看到的目录却是<b>一棵统一的树（Directory Tree）</b>，从根 <b>/</b> 出发。别的分区想加入这棵树，就得"接"到树上的某个目录，这个接入位置叫<b>挂载点（Mount Point）</b>，这个动作叫<b>挂载（Mount）</b>。</p>
+  <figure>
+    <svg viewBox="0 0 900 300" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>分区通过挂载点拼成一棵目录树</title>
+      <desc>根目录 / 下有 /home 属于分区A，/mnt/data 是挂载点接入分区B，整棵树把多个文件系统串成一条路径。</desc>
+      <defs>
+        <marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#6c7d96" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <text x="450" y="28" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">一棵目录树，串起多个文件系统</text>
+
+      <rect x="375" y="48" width="150" height="40" rx="8" fill="#152238"/>
+      <text x="450" y="74" text-anchor="middle" font-size="14" font-family="monospace" fill="#fff">/ （根目录）</text>
+      <line x1="450" y1="90" x2="450" y2="112" stroke="#6c7d96" stroke-width="1.5" fill="none"/>
+      <line x1="225" y1="112" x2="675" y2="112" stroke="#6c7d96" stroke-width="1.5" fill="none"/>
+      <line x1="225" y1="112" x2="225" y2="134" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#am)" fill="none"/>
+      <line x1="675" y1="112" x2="675" y2="134" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#am)" fill="none"/>
+
+      <rect x="90" y="138" width="270" height="130" rx="11" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+      <text x="225" y="166" text-anchor="middle" font-size="14" font-weight="700" fill="#152238">/home（分区 A）</text>
+      <text x="225" y="193" text-anchor="middle" font-size="12.5" fill="#6c7d96">/home/user/a.txt</text>
+      <text x="225" y="220" text-anchor="middle" font-size="12.5" font-family="monospace" fill="#2563eb">inode 1001 → 块 100</text>
+      <text x="225" y="250" text-anchor="middle" font-size="12" fill="#6c7d96">文件系统 A 的地盘</text>
+
+      <rect x="540" y="138" width="270" height="130" rx="11" fill="#fff2e8" stroke="#ea580c" stroke-width="1.5"/>
+      <text x="675" y="166" text-anchor="middle" font-size="14" font-weight="700" fill="#152238">/mnt/data（挂载点）</text>
+      <text x="675" y="193" text-anchor="middle" font-size="12.5" fill="#6c7d96">分区 B 挂在这里</text>
+      <text x="675" y="220" text-anchor="middle" font-size="12.5" font-family="monospace" fill="#ea580c">/mnt/data/b.txt</text>
+      <text x="675" y="250" text-anchor="middle" font-size="12" fill="#6c7d96">跨过这个点，就进了文件系统 B</text>
+
+      <text x="450" y="290" text-anchor="middle" font-size="13" fill="#6c7d96">路径 /mnt/data/b.txt 从 / 出发，走到挂载点自然进入另一个分区——路径是全局的，编号是局部的</text>
+    </svg>
+    <figcaption>挂载点把不同的文件系统接到同一棵目录树上，因此一条路径可以跨越分区。</figcaption>
+  </figure>
+
+  <div class="note"><span class="tag">一个命令</span><b>df -h</b> 可以看到系统里有哪些分区、各自挂在哪个"挂载点"、文件系统类型是什么；<b>ls -i</b> 显示的编号，只在当前文件系统的目录里可比。</div>
+</section>
+
+<section id="hard">
+  <div class="chapter"><div class="num">5</div><div class="label">第 5 站 · HARD LINK</div></div>
+  <p class="lead">地基到这里就打完了：数据块、inode、目录、分区和目录树，都讲清楚了。是时候回头捡起第 1 站就搁下、一直没动的那件事——<b>麻烦 1：一份数据想要两个名字</b>。当时用朴素方案做不到，现在有了 inode，办法就摆在眼前。能想到的路不止一条，先看最直接的一种。</p>
+  <h2>一份数据，想要两个名字：硬链接（Hard Link）</h2>
+  <p class="say">既然目录里写的只是"名字 → 编号"，那我再写一行名字、填同一个编号，不就行了？于是 <b>a.txt</b> 和 <b>b.txt</b> 都指向 1001，谁也不是谁的"原件"。<b style="color:var(--hard)">这种"多个名字共享同一张 inode 卡"的做法，正式名字叫硬链接（Hard Link）。</b>到这里，"硬链接"这个词才第一次登场——你会发现它不过是前面推理的自然结果。注意硬链接认的是 inode：目录虽然也有 inode，但<b>系统不允许用户给目录建硬链接</b>（原因见下文）。</p>
+
+  <figure>
+    <svg viewBox="0 0 900 250" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>两个名字指向同一个 inode</title>
+      <desc>a.txt 和 b.txt 两条目录记录都指向 inode 1001，再指向同一个数据块。</desc>
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <rect x="60" y="42" width="200" height="46" rx="9" fill="#eef3fb" stroke="#bcd2ff" stroke-width="1.5"/>
+      <text x="160" y="71" text-anchor="middle" font-size="14" font-family="monospace" fill="#152238">a.txt</text>
+      <rect x="60" y="150" width="200" height="46" rx="9" fill="#eef3fb" stroke="#bcd2ff" stroke-width="1.5"/>
+      <text x="160" y="179" text-anchor="middle" font-size="14" font-family="monospace" fill="#152238">b.txt</text>
+      <line x1="262" y1="65" x2="398" y2="100" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a2)" fill="none"/>
+      <line x1="262" y1="173" x2="398" y2="138" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a2)" fill="none"/>
+      <rect x="400" y="85" width="220" height="68" rx="11" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+      <text x="510" y="112" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">同一张卡 · 编号 1001</text>
+      <text x="510" y="136" text-anchor="middle" font-size="12.5" fill="#2563eb">指向它的名字数 = 2</text>
+      <line x1="622" y1="119" x2="688" y2="119" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a2)" fill="none"/>
+      <rect x="690" y="85" width="175" height="68" rx="11" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/>
+      <text x="777" y="112" text-anchor="middle" font-size="13.5" font-weight="700" fill="#152238">唯一数据块</text>
+      <text x="777" y="136" text-anchor="middle" font-size="12.5" font-family="monospace" fill="#0f9b73">"hello"</text>
+      <text x="450" y="232" text-anchor="middle" font-size="13" fill="#6c7d96">两个名字地位完全相同</text>
+    </svg>
+    <figcaption>两张目录记录，一张卡，一份数据。这就是硬链接的全部秘密。</figcaption>
+  </figure>
+
+  <h3>那个"指向它的名字数"，现在可以正式介绍了</h3>
+  <p class="say">回忆第 2 站那张 inode 卡：卡上除了属性和一个块号清单，还记着一个数字，它的正式名字叫<b>链接计数（Link Count）</b>。每多一个名字指向这张卡，它 +1；每删掉一个名字，它 −1。<b>只有当它变成 0、且没有程序正打开着它，系统才回收数据。</b></p>
+  <figure>
+    <svg viewBox="0 0 900 190" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>链接计数变化</title>
+      <desc>创建 a.txt 计数为 1，ln 创建 b.txt 计数加一为 2，删除 a.txt 减一为 1，删除 b.txt 归零数据释放。</desc>
+      <defs>
+        <marker id="a2b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#6c7d96" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <g text-anchor="middle">
+        <rect x="35" y="55" width="175" height="76" rx="10" fill="#fff" stroke="#bcd2ff" stroke-width="1.5"/>
+        <text x="122" y="82" font-size="12.5" fill="#6c7d96">echo &gt; a.txt</text>
+        <text x="122" y="112" font-size="20" font-weight="700" fill="#152238">计数 1</text>
+        <rect x="255" y="55" width="175" height="76" rx="10" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="342" y="82" font-size="12.5" fill="#6c7d96">ln a.txt b.txt</text>
+        <text x="342" y="112" font-size="20" font-weight="700" fill="#2563eb">计数 2 · +1</text>
+        <rect x="475" y="55" width="175" height="76" rx="10" fill="#fff" stroke="#bcd2ff" stroke-width="1.5"/>
+        <text x="562" y="82" font-size="12.5" fill="#6c7d96">rm a.txt</text>
+        <text x="562" y="112" font-size="20" font-weight="700" fill="#152238">计数 1 · −1</text>
+        <rect x="695" y="55" width="170" height="76" rx="10" fill="#fdecec" stroke="#dc2626" stroke-width="1.5"/>
+        <text x="780" y="82" font-size="12.5" fill="#6c7d96">rm b.txt</text>
+        <text x="780" y="112" font-size="20" font-weight="700" fill="#dc2626">计数 0 · 释放</text>
+      </g>
+      <line x1="212" y1="93" x2="252" y2="93" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a2b)" fill="none"/>
+      <line x1="432" y1="93" x2="472" y2="93" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a2b)" fill="none"/>
+      <line x1="652" y1="93" x2="692" y2="93" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a2b)" fill="none"/>
+    </svg>
+    <figcaption>删任何一个名字都只是撕标签；最后一张被撕掉，数据才真正消失。</figcaption>
+  </figure>
+
+  <p class="say">硬链接能做什么、不能做什么，归纳为下面四条。</p>
+
+  <h3>硬链接的四条铁律</h3>
+  <p class="say">先看它擅长的两条，都由"多个名字指向同一张卡"这一点直接推出：</p>
+  <div class="card h">
+    <ul class="clean">
+      <li>共用同一张卡与同一份数据，改任意一个，另一个同步变化。</li>
+      <li>删除其中一个名字，文件不会消失——靠链接计数维持。</li>
+    </ul>
+  </div>
+  <p class="say">再看它做不到的两条：</p>
+  <div class="card h">
+    <ul class="clean">
+      <li><span class="no">✗</span> 不能跨文件系统 / 分区：硬链接靠 inode 编号找卡，而编号只在自己那套文件系统里有意义。跨出这套系统，同一个编号可能指向别的文件，就找不到原来那张卡了。</li>
+      <li><span class="no">✗</span> 不能链接目录：目录结构要保持树形，避免成环，下面细讲。</li>
+    </ul>
+  </div>
+
+  <h3>为什么目录不能建硬链接</h3>
+  <p class="say">装着某个目录的上一层目录，叫它的<b>父目录</b>。每个目录里还有两个特殊条目：<b>.</b> 代表自己，<b>..</b> 代表父目录。先把这两个放在一边，只看普通名字，Linux 的目录结构是<b>一棵树</b>：除了根目录 /，每个目录只在一个父目录里有一个名字。从任何目录往上走，只有一条路，终点是 /。</p>
+  <div class="note h"><span class="tag">原因</span>给目录建硬链接，就能在别的目录里给它再添一个名字，于是它有了多个父目录。如果添名字的地方是它自己，或它下面的某一层子目录（例如在 /p/a/b 里给 /p/a 添名字），从它往下走就会绕回它自己，这就是<b>环</b>。要只挡住成环的情况，检查代价很高，所以 Linux 一律禁止。</div>
+
+  <p class="say"><b>一般情况：一个目录有了两个父目录。</b>“父目录是谁”，看的是哪个目录的清单里写着它的名字。建硬链接就是在某张清单里再写一行，填同一个 inode 编号。假如 <b>ln /p/a /q/a2</b> 能成功（设 a 的编号是 3001）：</p>
+<pre>/p 的清单：  a  → 3001
+/q 的清单：  a2 → 3001    <span class="cm"># 新增的一行</span></pre>
+  <p class="say">目录本体仍然只有一个，但 /p 和 /q 都装着它，两个名字没有主次。可是 <b>..</b> 只能指向一个父目录。这会造成混乱，不过更大的麻烦是下面的特殊情况。</p>
+
+  <div class="note"><span class="tag">如果新名字写在同一张清单里呢</span>例如 <b>ln /p/a /p/a2</b>：父目录仍然只有 /p，这条命令本身不会造出第二个父目录，也不会成环。但只要接着执行 <b>mv /p/a2 /q/a2</b>，两个父目录就出现了；执行 <b>mv /p/a2 /p/a/loop</b>，环也出现了。要只允许“同目录硬链接”，移动和删除目录时都得增加特殊检查，备份、搜索程序还要避免把同一目录处理两遍。而同目录起别名用 <b>ln -s a a2</b> 就够了，所以 Linux 不区分位置，一律禁止。</div>
+
+  <p class="say"><b>特殊情况：新名字放在它自己或它的子目录里，形成环。</b>“a 的内部”指从 a 出发一层层往下能走到的地方：a 本身、a 的子目录 b、b 的子目录，依此类推。/p 和 /q 不在其中。如果把新名字添在 b 里：</p>
+<pre>mkdir -p /p/a/b           <span class="cm"># p 里面有 a，a 里面有 b</span>
+ln /p/a /p/a/b/loop       <span class="cm"># 假设能成功：b 里的 loop 就是 a 本身（实际会报错）</span></pre>
+  <div class="note h"><span class="tag">为什么要“往下走”</span>只是<b>访问</b> /q/a2 的话，找到 a 就够了。往下走是为了<b>检查会不会成环</b>：环就是从一个目录一层层往下走，又回到了它自己。用下面这棵树对比（两条 ln 都是假设能成功）：</div>
+<pre>/
+├── p
+│   └── a          <span class="cm"># 要添名字的目录</span>
+│       └── b      <span class="cm"># 在 a 内部</span>
+│           └── c  <span class="cm"># 也在 a 内部</span>
+└── q              <span class="cm"># 在 a 外部</span></pre>
+  <p class="say"><b>名字添在 q 里</b>（ln /p/a /q/a2）：从 q 进入 a2（就是 a），再往下是 b、c，然后到底了。不会回到 a，也不会回到 q，没有环。</p>
+  <p class="say"><b>名字添在 b 里</b>（ln /p/a /p/a/b/loop）：a → b → loop（就是 a）→ b → loop → ……可以永远走下去。</p>
+  <p class="say">真正需要一层层往下走的，是 <b>find</b>（查找文件）、<b>du</b>（统计大小）和备份程序。它们要把 a 里面的东西全部看一遍，所以环会给它们带来麻烦。</p>
+
+  <p class="say">环会带来两个后果。</p>
+  <p class="say"><b>后果一：路径走不到头。</b>/p/a/b/loop/b/loop/b/…… 可以一直写下去。查找、备份、统计大小这些逐层遍历的程序，都必须记住走过哪些目录，否则就会一直兜圈子。</p>
+  <p class="say"><b>后果二：链接计数失灵。</b>现实中，非空目录不能用 rmdir 删除。但既然目录有了多个名字，系统就得像对普通文件那样，允许只摘掉其中一个。假设我们摘掉了 p 里的名字 a：b 里的 loop 还指着 a，计数不归零；a 里的名字 b 还指着 b。两者谁都不会被回收，可从 / 出发已经走不到它们了。链接计数只知道“还有几个引用”，不知道“这些引用能不能从根目录走到”。</p>
+  <figure>
+    <svg viewBox="0 0 900 190" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>目录硬链接造成的环和孤岛</title>
+      <defs><marker id="cyc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#dc2626" stroke-width="1.5"/></marker></defs>
+      <g fill="#eaf1ff" stroke="#2563eb"><rect x="90" y="60" width="120" height="44" rx="8"/><rect x="390" y="60" width="120" height="44" rx="8"/><rect x="690" y="60" width="120" height="44" rx="8"/></g>
+      <g text-anchor="middle" font-size="14" fill="#152238"><text x="150" y="87">目录 p</text><text x="450" y="87">目录 a</text><text x="750" y="87">目录 b</text><text x="300" y="68">名字 a（删掉后）</text><text x="600" y="68">名字 b</text></g>
+      <path d="M210 82H386" stroke="#6c7d96" stroke-dasharray="5 4" fill="none"/><text x="300" y="89" text-anchor="middle" font-size="22" fill="#dc2626">✕</text>
+      <path d="M510 82H686" stroke="#dc2626" fill="none" marker-end="url(#cyc)"/>
+      <path d="M750 106C720 165,480 165,450 108" stroke="#dc2626" fill="none" marker-end="url(#cyc)"/>
+      <text x="600" y="172" text-anchor="middle" font-size="14" fill="#dc2626">名字 loop</text>
+    </svg>
+    <figcaption>假想摘掉名字 a 之后：a 和 b 互相指着对方，却再也没有路能从 / 走到它们。</figcaption>
+  </figure>
+
+  <h3>只禁止成环，允许其他目录硬链接，行不行？</h3>
+  <p class="say">理论上行，难在<b>检查</b>。要把目录 X 挂到目录 Y 里面，只要 Y 就是 X 或位于 X 内部，就会成环。</p>
+  <div class="grid2">
+    <div class="card h"><h3>目录结构是树（现状）</h3>从 Y 沿 <b>..</b> 一路向上走到 /，看途中有没有 X。只有一条路，步数等于 Y 的深度。<b>mv /p/a /p/a/b/</b> 会被拒绝，防的就是成环。</div>
+    <div class="card s"><h3>目录可以有多个父目录</h3>向上的路会分叉，一个 <b>..</b> 记不全。要么另外维护所有父目录，再逐条向上查；要么把 X 里面的内容整个搜一遍找 Y。目录越多越慢，检查期间还要防止别人同时改动结构。</div>
+  </div>
+  <p class="say">保持树形，检查简单可靠，遍历和回收也不必处理环。这就是 Linux 禁止目录硬链接的理由，即使是 root 用户也不行。这是一种设计取舍，并非 inode 结构做不到：个别系统（如 macOS 的 HFS+）就在严格限制下支持过目录硬链接。</p>
+  <p class="say"><b>那 . 和 .. 不也是目录的硬链接吗？</b>可以这么看，它们确实计入链接计数，也在图上构成了回路。区别是它们的名字和含义固定，只由系统维护：遍历程序看到这两个名字直接跳过，删除目录时系统也知道它们不算“还有人在用”。用户随意起名的 loop，则无法只凭名字认出来。</p>
+  <div class="note"><span class="tag">软链接为什么可以指向目录</span>软链接是一个记着路径的独立文件，不增加目标目录的链接计数，也不改变它的父目录，所以不妨碍回收。程序能认出它是软链接，du 默认不跟进去。即使软链接绕成圈，系统解析路径时跟随到一定次数就会报错停止。</div>
+
+  <div class="codelabel">动手验证 · 每条命令附注释</div>
+<pre><span class="cm"># 创建文件 a.txt，写入内容</span>
+echo "hello" &gt; a.txt                  <span class="cm"># &gt; 覆盖写入；文件不存在则新建</span>
+
+<span class="cm"># 给 a.txt 建一个硬链接 b.txt</span>
+ln a.txt b.txt                       <span class="cm"># ln 已存在文件 新链接名：新增一条目录记录指向同一 inode，链接计数 +1</span>
+
+<span class="cm"># 验证：两个文件 inode 相同</span>
+ls -li a.txt b.txt                   <span class="cm"># 第一列编号一致，倒数第二列为链接计数（此时为 2）</span>
+
+<span class="cm"># 修改 b.txt，观察 a.txt 同步变化</span>
+echo "world" &gt;&gt; b.txt                <span class="cm"># &gt;&gt; 追加写入，改的是共享的数据块</span>
+cat a.txt                            <span class="cm"># 输出 hello 与 world——两个名字看到同一份内容</span>
+
+<span class="cm"># 删掉文件名 a.txt，硬链接仍可用</span>
+rm a.txt                             <span class="cm"># 链接计数 2→1，只是撕掉一张标签，数据还在</span>
+cat b.txt                            <span class="cm"># 依然能读到内容，不会悬空</span>
+
+<span class="cm"># 试着给目录建硬链接（会失败）</span>
+mkdir test_dir                       <span class="cm"># 新建一个测试目录</span>
+ln test_dir dir_hard                 <span class="cm"># 报错：hard link not allowed for directory</span></pre>
+</section>
+
+<section id="soft">
+  <div class="chapter"><div class="num">6</div><div class="label">第 6 站 · SYMBOLIC LINK</div></div>
+  <h2>两道墙挡路：改写一张地址纸条（软链接 Symbolic Link / Symlink）</h2>
+  <p class="say">硬链接解决了"一份数据想要两个名字"，可它还有办不到的事——上一站最后两条铁律也不是随便写的，它们对应着两道过不去的墙，成因完全不同，得分开说。</p>
+
+  <h3>第一道墙：目标在别的分区</h3>
+  <p class="say">这个好理解。硬链接靠 inode 编号找卡，而编号只在自己那套文件系统里有意义（第 4 站）。跨出地盘，编号就对不上号了。</p>
+
+  <h3>第二道墙：想给长目录起个短名字</h3>
+  <p class="say">这是另一个完全不同的需求。有些目录路径很深，比如 <b>/opt/demo/longpath</b>，每次敲都很费劲，你想给它起个短名字，比如 <b>~/shortcut</b>，一点就到。</p>
+  <p class="say">这件事硬链接办不到，因为 Linux 不允许给目录建硬链接（原因见第 5 站）。</p>
+  <p class="say">换个思路：不往目录里加"指向同一张卡"的名字了，而是<b>单独造一个小文件</b>，它有自己<b>专属的 inode</b>——这点和硬链接截然不同，硬链接是几个名字共用一张卡，软链接却是另立门户、自己单独占一张卡；里面不存数据，只存一句话——"请去 /home/user/a.txt 拿文件"。访问它时，系统先读这句话，再顺着地址去找。<b style="color:var(--soft)">这种"存路径的独立小文件"，正式名字叫软链接（Symbolic Link / Symlink），也叫符号链接。</b></p>
+  <div class="note s"><span class="tag">根本区别</span>硬链接与被链接的文件<b>共用</b> inode；软链接拥有自己的<b>专属</b> inode，里面记着指向那个文件的路径。</div>
+
+  <figure>
+    <svg viewBox="0 0 900 250" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>软链接是存路径的独立文件</title>
+      <desc>link_a.txt 是独立小文件，有自己的 inode，内部存路径字符串，读取时跳转到目标 a.txt。</desc>
+      <defs>
+        <marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#ea580c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <rect x="40" y="60" width="250" height="130" rx="12" fill="#fff2e8" stroke="#ea580c" stroke-width="1.5"/>
+      <text x="165" y="90" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">link_a.txt（软链接）</text>
+      <text x="165" y="114" text-anchor="middle" font-size="12.5" fill="#6c7d96">独立 inode · 编号 2099</text>
+      <rect x="70" y="132" width="190" height="40" rx="7" fill="#fff" stroke="#ea580c"/>
+      <text x="165" y="158" text-anchor="middle" font-size="12.5" font-family="monospace" fill="#ea580c">"/home/user/a.txt"</text>
+      <line x1="292" y1="125" x2="398" y2="125" stroke="#ea580c" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#a3)" fill="none"/>
+      <text x="345" y="112" text-anchor="middle" font-size="12" fill="#ea580c">读出路径 → 跳转</text>
+      <rect x="400" y="60" width="215" height="130" rx="12" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+      <text x="507" y="90" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">a.txt（目标）</text>
+      <text x="507" y="114" text-anchor="middle" font-size="12.5" fill="#6c7d96">inode 编号 1001</text>
+      <line x1="507" y1="130" x2="507" y2="152" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a3)" fill="none"/>
+      <text x="507" y="172" text-anchor="middle" font-size="12.5" fill="#6c7d96">数据块 "hello"</text>
+      <text x="690" y="112" text-anchor="middle" font-size="13" font-weight="700" fill="#152238">编号不同</text>
+      <text x="690" y="138" text-anchor="middle" font-size="12.5" fill="#ea580c">→ 两个独立文件</text>
+      <text x="450" y="230" text-anchor="middle" font-size="13" fill="#6c7d96">软链接认的是"路径文字"，不是编号</text>
+    </svg>
+    <figcaption>纸条和手稿是两个独立文件，编号不同。这是它与硬链接最根本的差别。</figcaption>
+  </figure>
+
+  <div class="note ok"><span class="tag">一个关键能力</span>软链接<b>可以跨文件系统、跨分区</b>——这正是硬链接做不到、而它擅长的事。原因在于两者存的东西根本不同：硬链接存的是"编号 1001"，编号只在自己那套文件系统里有意义（第 4 站），出了地盘就找不到同一张卡；软链接存的是一段<b>路径</b>，而路径是在第 4 站那棵统一的目录树上从 <b>/</b> 出发的全局地址——走到挂载点就自然进入另一个分区。一个认局部编号，一个认全局路径，这就是分水岭。</div>
+
+  <h3>跨分区的实例：认路径，不认编号</h3>
+  <p class="say">举个具体例子：分区 A 挂在 <b>/home</b>，分区 B 挂在挂载点 <b>/mnt/data</b>（第 4 站那张图）。在 A 里建一个软链接指向 B 里的文件：</p>
+  <div class="codelabel">软链接跨文件系统示例</div>
+<pre>ln -s /mnt/data/b.txt /home/user/link_to_b   <span class="cm"># 软链接放在分区A的 /home/user/，纸条上写的是分区B里的绝对路径</span>
+cat /home/user/link_to_b                     <span class="cm"># 系统读纸条→从 / 出发沿路径走→到 /mnt/data 挂载点进入分区B→读到 b.txt</span>
+<span class="cm"># 若换成硬链接 ln /mnt/data/b.txt /home/user/hard_to_b 会直接报错：</span>
+<span class="cm"># Invalid cross-device link——因为跨设备的编号互不相认</span></pre>
+  <p class="say">注意：软链接"能跨"靠的是路径能穿过挂载点，<b>不是</b>因为它记录了对方的文件系统类型。所以它依然怕<b>路径变化</b>——目标被移动、改名，或挂载点换了位置，纸条上的地址就失效了。</p>
+
+  <h3>软链接的六条特点</h3>
+  <div class="card s">
+    <ul class="clean">
+      <li>是独立文件，有自己<b>专属的 inode</b>（不与目标共用）；内部存的是目标路径，不是目标的数据。</li>
+      <li><span class="yes">✓</span> 可以跨文件系统、跨分区。</li>
+      <li><span class="yes">✓</span> 可以给目录做软链接（最常见的"快捷方式"）。</li>
+      <li>删掉 a.txt 这个文件名，软链接就失效，变成<b>悬空链接（Dangling Link）</b>。</li>
+      <li>a.txt 被移动或改名，路径变了，软链接也会失效。</li>
+      <li>不会改变 a.txt 的链接计数（它是独立文件）。</li>
+    </ul>
+  </div>
+
+  <div class="codelabel">创建与验证</div>
+<pre>ln -s /home/user/a.txt link_a.txt   <span class="cm"># ln -s 目标路径 链接名；-s 即 symbolic（符号的）</span>
+ls -li a.txt link_a.txt             <span class="cm"># 二者 inode 不同，证明软链接是独立文件</span>
+ls -l link_a.txt                    <span class="cm"># 显示 link_a.txt -&gt; /home/user/a.txt，开头标识为 l</span>
+cat link_a.txt                      <span class="cm"># 系统读出路径再跳转，读到目标内容 hello</span></pre>
+</section>
+
+<section id="delete">
+  <div class="chapter"><div class="num">7</div><div class="label">第 7 站 · THE TEST</div></div>
+  <h2>删掉文件名：为什么一个活着，一个死了？</h2>
+  <p class="say">硬链接和软链接都讲过了，来看最见分晓的一幕。删掉 a.txt，删的只是三级结构最顶上那个文件名，卡片和数据并没被这一刀碰到。同样删一下，硬链接安然无恙，软链接立刻变成废纸条。点一下按钮，亲眼看看。</p>
+  <div class="demo-controls">
+    <button id="btnDel" class="primary">▶ 删掉文件名 a.txt</button>
+    <button id="btnRst">↺ 重置</button>
+  </div>
+  <div class="stage-grid">
+    <div class="stage h" id="stH">
+      <h4>硬链接 b.txt · 撕标签</h4>
+      <div class="chain">
+        <div class="node-row"><span class="node" id="hName">a.txt</span><span class="arrow">＋</span><span class="node" id="hName2">b.txt</span><span class="arrow">→</span><span class="node inode">inode 1001</span></div>
+        <div class="node-row"><span class="arrow">→</span><span class="node data" id="hData">数据块 "hello"</span></div>
+      </div>
+      <div class="result" id="hRes">现状：两张标签指向同一 inode，链接计数 2</div>
+    </div>
+    <div class="stage s" id="stS">
+      <h4>软链接 link_a.txt · 撕纸条的目标</h4>
+      <div class="chain">
+        <div class="node-row"><span class="node soft">link_a.txt</span><span class="arrow">⇢ 路径</span><span class="node" id="sTarget">a.txt</span><span class="arrow">→</span><span class="node data" id="sData">数据块</span></div>
+        <div class="node-row"><span class="node soft" id="sPath">纸条上写着: /home/user/a.txt</span></div>
+      </div>
+      <div class="result" id="sRes">现状：纸条上的地址有效，跳转成功</div>
+    </div>
+  </div>
+  <div class="note warn" style="margin-top:18px"><span class="tag">为什么</span>关键在于删掉的只是<b>文件名 a.txt</b>。<b>硬链接</b>拿着编号直接找数据，撕掉一个标签，档案卡和数据都还在。<b>软链接</b>只记了一条通往 a.txt 的路径，文件名没了，路径指向空气——纸条还在，地址却成了空地址。</div>
+  <div class="note ok"><span class="tag">还能救</span>如果之后在同样路径<b>重建同名文件</b>，软链接会自动恢复可用——因为纸条上的路径字符串没变，只是这次它又能找到东西了。</div>
+</section>
+
+<section id="relative">
+  <div class="chapter"><div class="num">8</div><div class="label">第 8 站 · THE TRAP</div></div>
+  <h2>相对路径：软链接最容易踩的坑</h2>
+  <p class="say">写软链接时，目标路径可以写绝对路径（Absolute Path），也可以写相对路径（Relative Path）。坑就出在<b>相对路径（Relative Path）</b>上——它是相对于"软链接所在的目录"来解析的，不是你敲命令时所在的目录。</p>
+  <figure>
+    <svg viewBox="0 0 900 280" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>相对路径解析基准</title>
+      <desc>软链接写在 /home/user/ 目录，目标写相对路径 a.txt，解析时以软链接所在目录为基准。</desc>
+      <text x="450" y="28" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">命令：ln -s a.txt link.txt（在 /home/user/ 下执行）</text>
+      <rect x="40" y="55" width="380" height="185" rx="12" fill="#e7f7f1" stroke="#0f9b73" stroke-width="1.5"/>
+      <text x="230" y="85" text-anchor="middle" font-size="14" font-weight="700" fill="#152238">正确理解 ✓</text>
+      <text x="230" y="112" text-anchor="middle" font-size="12.5" fill="#6c7d96">以软链接所在目录 /home/user/ 为基准</text>
+      <text x="230" y="146" text-anchor="middle" font-size="13" font-family="monospace" fill="#0f9b73">/home/user/a.txt ← 找到目标</text>
+      <text x="230" y="178" text-anchor="middle" font-size="12.5" fill="#152238">把 link.txt 移到别的目录 → 相对路径错位 → 失效</text>
+      <text x="230" y="210" text-anchor="middle" font-size="12.5" fill="#6c7d96">长期使用 / 跨目录，请写绝对路径</text>
+      <rect x="480" y="55" width="380" height="185" rx="12" fill="#fdecec" stroke="#dc2626" stroke-width="1.5"/>
+      <text x="670" y="85" text-anchor="middle" font-size="14" font-weight="700" fill="#152238">错误理解 ✗</text>
+      <text x="670" y="112" text-anchor="middle" font-size="12.5" fill="#6c7d96">以为以"执行命令时的当前目录"为基准</text>
+      <text x="670" y="148" text-anchor="middle" font-size="13" font-family="monospace" fill="#dc2626">软链接里只存 "a.txt" 这五个字符</text>
+      <text x="670" y="180" text-anchor="middle" font-size="12.5" fill="#152238">它不知道你当时在哪个目录敲的命令</text>
+      <text x="670" y="212" text-anchor="middle" font-size="12.5" fill="#6c7d96">移动位置后，路径指向就错了</text>
+    </svg>
+    <figcaption>相对路径以"软链接所在目录"为基准，和 a.txt 写在哪儿无关。</figcaption>
+  </figure>
+  <div class="codelabel">推荐做法：跨目录、长期使用写绝对路径</div>
+<pre>ln -s a.txt link.txt                 <span class="cm"># 相对路径：适合软链接与目标的相对位置固定时（如整个目录一起搬走）</span>
+ln -s /home/user/a.txt link.txt      <span class="cm"># 绝对路径：从根目录 / 写起，最稳妥，推荐</span>
+<span class="cm"># 补充：~ 是 Shell 简写，代表当前用户家目录，Shell 会自动展开；</span>
+<span class="cm"># 内核本身不认识 ~，脚本里优先用绝对路径或 $HOME。</span></pre>
+  <div class="note"><span class="tag">目录软链接</span>进入目录软链接后，<b>pwd</b> 默认显示逻辑路径（<b>-L</b>），<b>pwd -P</b> 或 <b>realpath</b> 才给出真实物理路径。脚本里要真实路径，请用 <b>realpath</b>。</div>
+</section>
+
+<section id="compare">
+  <div class="chapter"><div class="num">9</div><div class="label">第 9 站 · SIDE BY SIDE</div></div>
+  <h2>一张表，把差别钉死</h2>
+  <table>
+    <thead><tr><th>对比项</th><th>硬链接 ln · Hard Link</th><th>软链接 ln -s · Symbolic Link</th></tr></thead>
+    <tbody>
+      <tr><td>本质</td><td>同一个 inode 的多个名字</td><td>独立小文件，里面存目标路径</td></tr>
+      <tr><td>inode</td><td>相同</td><td>不同</td></tr>
+      <tr><td>访问到的数据</td><td>同一份，直接经共用的 inode 到达</td><td>也是目标那一份，但经路径间接到达</td></tr>
+      <tr><td>识别依据</td><td>inode 编号</td><td>路径字符串</td></tr>
+      <tr><td>删掉文件名 a.txt</td><td>链接仍可用，不悬空</td><td>链接失效，悬空</td></tr>
+      <tr><td>跨文件系统</td><td><span class="no">✗ 不可以</span></td><td><span class="yes">✓ 可以</span></td></tr>
+      <tr><td>能否链接目录</td><td><span class="no">✗ 不可以</span></td><td><span class="yes">✓ 可以</span></td></tr>
+      <tr><td>修改内容</td><td>互相同步（同一份数据）</td><td>转发到 a.txt；自身路径不变</td></tr>
+      <tr><td>链接计数</td><td>+1 / −1</td><td>不影响</td></tr>
+      <tr><td>ls -l 标识</td><td><span class="en">-</span> 普通文件</td><td><span class="en">l</span> 链接文件</td></tr>
+      <tr><td>文件大小</td><td>与目标一致</td><td>等于路径字符串长度，很小</td></tr>
+      <tr><td>pwd 行为</td><td>不存在目录硬链接</td><td>默认逻辑路径，<span class="en">pwd -P</span> 显示物理路径</td></tr>
+    </tbody>
+  </table>
+  <div class="note" style="margin-top:18px"><span class="tag">冷知识</span>在 ext4 等文件系统上，新建空目录的链接数是 <b>2</b>：父目录中的目录名算一个，它自己的 <b>.</b> 算一个。<b>..</b> 指向上级目录，计入上级目录的链接数。这些条目由文件系统自动维护（Btrfs 等实现有所不同）。</div>
+</section>
+
+<section id="choose">
+  <div class="chapter"><div class="num">10</div><div class="label">第 10 站 · WHICH ONE</div></div>
+  <h2>什么时候用哪个？</h2>
+  <p class="say">道理都懂了，落到实际该怎么选？跟着这张图走一遍。</p>
+  <figure>
+    <svg viewBox="0 0 900 320" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+      <title>软硬链接选择流程</title>
+      <desc>根据是否链接目录、是否跨分区、是否需要防止误删等条件，选择硬链接或软链接。</desc>
+      <defs>
+        <marker id="a7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#6c7d96" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <rect x="330" y="42" width="240" height="48" rx="10" fill="#152238" stroke="#152238"/>
+      <text x="450" y="72" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">你要链接的是什么？</text>
+      <line x1="450" y1="92" x2="450" y2="118" stroke="#6c7d96" stroke-width="1.5" marker-end="url(#a7)" fill="none"/>
+      <rect x="300" y="120" width="300" height="46" rx="10" fill="#fff" stroke="#bcd2ff" stroke-width="1.5"/>
+      <text x="450" y="149" text-anchor="middle" font-size="13.5" fill="#152238">是目录，或要跨分区 / 跨磁盘？</text>
+      <line x1="330" y1="168" x2="210" y2="208" stroke="#ea580c" stroke-width="1.5" marker-end="url(#a7)" fill="none"/>
+      <line x1="570" y1="168" x2="690" y2="208" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a7)" fill="none"/>
+      <text x="262" y="185" text-anchor="middle" font-size="12.5" fill="#ea580c">是</text>
+      <text x="640" y="185" text-anchor="middle" font-size="12.5" fill="#2563eb">否</text>
+      <rect x="70" y="212" width="280" height="88" rx="11" fill="#fff2e8" stroke="#ea580c" stroke-width="1.5"/>
+      <text x="210" y="242" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">用软链接 ln -s</text>
+      <text x="210" y="268" text-anchor="middle" font-size="12.5" fill="#3b4c66">目录别名 · 版本切换 · 跨盘快捷方式</text>
+      <text x="210" y="288" text-anchor="middle" font-size="12.5" fill="#6c7d96">日常 Linux 里绝大多数"快捷方式"</text>
+      <rect x="550" y="212" width="280" height="88" rx="11" fill="#eaf1ff" stroke="#2563eb" stroke-width="1.5"/>
+      <text x="690" y="242" text-anchor="middle" font-size="14.5" font-weight="700" fill="#152238">看是否要防误删 / 多入口</text>
+      <text x="690" y="268" text-anchor="middle" font-size="12.5" fill="#3b4c66">是 → 硬链接 ln：多名字指向同一份数据</text>
+      <text x="690" y="288" text-anchor="middle" font-size="12.5" fill="#6c7d96">否 → 普通文件即可</text>
+    </svg>
+    <figcaption>优先判断"是否链接目录 / 是否跨分区"，再考虑"是否要防误删"。</figcaption>
+  </figure>
+  <div class="grid2" style="margin-top:16px">
+    <div class="card h">
+      <h3>用硬链接的场景</h3>
+      <ul class="clean">
+        <li>多个名字指向同一份数据，节省空间。</li>
+        <li>担心误删，保留多个入口。</li>
+        <li>只在同一个文件系统内部使用。</li>
+      </ul>
+    </div>
+    <div class="card s">
+      <h3>用软链接的场景（更常用）</h3>
+      <ul class="clean">
+        <li>给长路径目录起短别名、做版本切换。</li>
+        <li>跨分区、跨磁盘做快捷方式。</li>
+        <li>需要链接目录时。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="summary" class="summary">
+  <div class="chapter"><div class="num">✓</div><div class="label">尾声 · 回到本源</div></div>
+  <h2>从磁盘格子走到这里，一句话收束</h2>
+  <p class="say" style="color:#cbd8ee">整条线其实只有一句：<b style="color:#fff">磁盘只认地址，人只认名字；文件系统把"名字"和"文件本体"分开，于是两种链接都成了顺理成章的事。</b></p>
+  <div class="line"><b>硬链接 Hard Link：</b>多写一行"名字 → 同一个编号"。认 inode 不认名字；改一处全部同步；不能链接目录、不能跨分区；撕掉一个名字数据不会丢。</div>
+  <div class="line s"><b>软链接 Symbolic Link：</b>另造一个小文件，里面写一张地址纸条。认路径不认 inode；读写转发给目标；能链接目录、能跨分区；目标一消失就悬空，路径重建又能复活。</div>
+</section>
+
+<footer>依据三篇豆包分享整理 · 概念严格按依赖顺序引入 · 每个名词首次出现即说明白</footer>
+</main>
+
+<script>
+(function () {
+  var bDel=document.getElementById('btnDel'), bRst=document.getElementById('btnRst');
+  var stH=document.getElementById('stH'), stS=document.getElementById('stS');
+  var hName=document.getElementById('hName'), hName2=document.getElementById('hName2'), hData=document.getElementById('hData'), hRes=document.getElementById('hRes');
+  var sTarget=document.getElementById('sTarget'), sData=document.getElementById('sData'), sPath=document.getElementById('sPath'), sRes=document.getElementById('sRes');
+  function del(){
+    if(!hName||!hRes||!sRes||!sTarget||!sPath) return;
+    hName.textContent='a.txt（已删）'; hName2.textContent='b.txt（仍在）';
+    hRes.textContent='结果：rm a.txt 后链接计数 2→1，b.txt 照常读到 hello，数据未丢失';
+    sTarget.textContent='a.txt（已删）'; sData.textContent='找不到目标';
+    sPath.textContent='纸条上写着: /home/user/a.txt → 路径失效';
+    sRes.textContent='结果：rm a.txt 后路径指向空气，link_a.txt 悬空，cat 报 No such file or directory';
+    if(stH) stH.classList.add('kill'); if(stS) stS.classList.add('kill');
+  }
+  function reset(){
+    if(!hName||!hRes||!sRes||!sTarget||!sPath) return;
+    hName.textContent='a.txt'; hName2.textContent='b.txt';
+    hRes.textContent='现状：两张标签指向同一 inode，链接计数 2';
+    sTarget.textContent='a.txt'; sData.textContent='数据块';
+    sPath.textContent='纸条上写着: /home/user/a.txt';
+    sRes.textContent='现状：纸条上的地址有效，跳转成功';
+    if(stH) stH.classList.remove('kill'); if(stS) stS.classList.remove('kill');
+  }
+  if(bDel&&bDel.addEventListener) bDel.addEventListener('click',del);
+  if(bRst&&bRst.addEventListener) bRst.addEventListener('click',reset);
+})();
+</script>
+</body>
+</html>
