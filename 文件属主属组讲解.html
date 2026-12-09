@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linux 文件的属主与属组 · 娓娓道来</title>
+<style>
+  :root{
+    --blue:#2563eb; --blue-bg:#eff6ff; --blue-bd:#93c5fd; --blue-tx:#1e3a8a;
+    --teal:#0d9488; --teal-bg:#f0fdfa; --teal-bd:#5eead4; --teal-tx:#115e59;
+    --amber:#d97706; --amber-bg:#fffbeb; --amber-bd:#fcd34d; --amber-tx:#92400e;
+    --gray-bg:#f1f5f9; --gray-bd:#cbd5e1; --gray-tx:#334155;
+    --ink:#1e293b; --muted:#64748b; --line:#e2e8f0; --surface:#f8fafc;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:#fff; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.85; font-size:16px;
+  }
+  .wrap{max-width:880px; margin:0 auto; padding:56px 28px 80px}
+  header{border-bottom:3px solid var(--line); padding-bottom:28px; margin-bottom:44px}
+  h1{font-size:34px; line-height:1.35; margin:0 0 12px; letter-spacing:-.5px}
+  h1 .bar{display:inline-block; width:8px; height:32px; background:var(--blue); border-radius:4px; vertical-align:-3px; margin-right:14px}
+  .lead{color:var(--muted); font-size:17px; margin:0}
+  h2{font-size:23px; margin:52px 0 18px; padding-left:14px; border-left:5px solid var(--blue); line-height:1.4}
+  h2.teal{border-left-color:var(--teal)}
+  h2.amber{border-left-color:var(--amber)}
+  p{margin:14px 0}
+  strong{color:var(--blue-tx)}
+  code{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    background:var(--surface); border:1px solid var(--line); border-radius:5px;
+    padding:1px 6px; font-size:.9em; color:#0f172a;
+  }
+  figure{margin:24px 0; padding:22px; background:var(--surface); border:1px solid var(--line); border-radius:14px}
+  figure svg{display:block; width:100%; height:auto}
+  figcaption{text-align:center; color:var(--muted); font-size:14px; margin-top:12px}
+  .steps{counter-reset:s; list-style:none; padding:0; margin:18px 0}
+  .steps li{position:relative; padding:12px 0 12px 52px; border-bottom:1px solid var(--line)}
+  .steps li:last-child{border-bottom:none}
+  .steps li::before{
+    counter-increment:s; content:counter(s);
+    position:absolute; left:0; top:12px; width:32px; height:32px;
+    background:var(--blue-bg); color:var(--blue); border:1px solid var(--blue-bd);
+    border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700;
+  }
+  .term{background:#0f172a; border-radius:12px; overflow:hidden; margin:24px 0; box-shadow:0 6px 20px rgba(15,23,42,.12)}
+  .term-head{background:#1e293b; padding:10px 16px; display:flex; gap:7px; align-items:center}
+  .term-head i{width:11px; height:11px; border-radius:50%; display:block}
+  .term-head i:nth-child(1){background:#ef4444}
+  .term-head i:nth-child(2){background:#f59e0b}
+  .term-head i:nth-child(3){background:#22c55e}
+  .term-head span{color:#94a3b8; font-size:13px; margin-left:10px}
+  .term-body{padding:18px 20px; font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace; font-size:14px; line-height:1.9; color:#e2e8f0; overflow-x:auto}
+  .term-body .u{color:#7dd3fc}
+  .term-body .c{color:#94a3b8}
+  .term-body .o{color:#fcd34d}
+  .term-body .p{color:#86efac}
+  .note{background:var(--amber-bg); border:1px solid var(--amber-bd); border-left:5px solid var(--amber); border-radius:8px; padding:14px 18px; margin:20px 0; font-size:15px}
+  table{border-collapse:collapse; width:100%; margin:20px 0; font-size:15px}
+  th,td{border:1px solid var(--line); padding:10px 14px; text-align:left}
+  th{background:var(--blue-bg); color:var(--blue-tx); font-weight:600}
+  td:first-child{font-family:"SFMono-Regular",Consolas,monospace; color:#0f172a}
+  .summary{background:linear-gradient(#f8fafc,#f1f5f9); border:1px solid var(--line); border-radius:14px; padding:22px 26px; margin-top:24px}
+  .summary p:last-child{margin-bottom:0}
+  footer{margin-top:60px; padding-top:22px; border-top:1px solid var(--line); color:var(--muted); font-size:14px}
+  @media(max-width:640px){h1{font-size:27px}.wrap{padding:36px 18px 60px}body{font-size:15px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1><span class="bar"></span>Linux 文件的属主与属组</h1>
+  <p class="lead">从"为什么需要"到"如何判定"，再到一次真实的团队协作实战。</p>
+</header>
+
+<h2>一、为什么要有属主和属组</h2>
+<p>Linux 是一台<strong>天生多人共用</strong>的机器。多个账号、多个程序同时在同一堆文件上干活，就必须回答三个问题：这文件算谁的？谁能看、能改、能运行？剩下的人能不能碰？<strong>属主</strong>和<strong>属组</strong>就是这套规矩里最核心的两个身份。</p>
+<p>在终端敲 <code>ls -l</code>，常会看到 <code>-rwxr-xr--</code> 这样的字符——它把"三类身份的权限"压成了一行。</p>
+
+<h2>二、看懂那串权限字符</h2>
+<p>最前面的 <code>-</code> 说的是"这是个普通文件"（目录会显示 <code>d</code>），与身份无关。真正的主角是后面九位，整齐分成三栏、每栏三位：<code>rwx</code> 依次是读（read）、写（write）、执行（execute），<code>-</code> 表示这一项不给。三栏从左到右对应属主、属组、其他人。</p>
+<figure>
+<svg viewBox="0 0 680 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="权限串 -rwxr-xr-- 的三类身份分解">
+  <circle cx="150" cy="20" r="4.5" fill="#2563eb"/>
+  <text x="161" y="24" font-size="14" font-weight="600" fill="#2563eb">属主 Owner · u</text>
+  <circle cx="306" cy="20" r="4.5" fill="#0d9488"/>
+  <text x="317" y="24" font-size="14" font-weight="600" fill="#0d9488">属组 Group · g</text>
+  <circle cx="462" cy="20" r="4.5" fill="#d97706"/>
+  <text x="473" y="24" font-size="14" font-weight="600" fill="#d97706">其他 Other · o</text>
+  <line x1="131" y1="44" x2="131" y2="98" stroke="#e2e8f0" stroke-width="1"/>
+  <g font-family="Consolas,monospace" font-size="17" font-weight="700" text-anchor="middle">
+    <rect x="82" y="46" width="44" height="48" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/><text x="104" y="64" fill="#334155" dominant-baseline="central">-</text>
+    <rect x="134" y="46" width="44" height="48" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/><text x="156" y="64" fill="#1e3a8a" dominant-baseline="central">r</text>
+    <rect x="186" y="46" width="44" height="48" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/><text x="208" y="64" fill="#1e3a8a" dominant-baseline="central">w</text>
+    <rect x="238" y="46" width="44" height="48" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/><text x="260" y="64" fill="#1e3a8a" dominant-baseline="central">x</text>
+    <rect x="290" y="46" width="44" height="48" rx="8" fill="#f0fdfa" stroke="#5eead4" stroke-width="1"/><text x="312" y="64" fill="#115e59" dominant-baseline="central">r</text>
+    <rect x="342" y="46" width="44" height="48" rx="8" fill="#f0fdfa" stroke="#5eead4" stroke-width="1"/><text x="364" y="64" fill="#115e59" dominant-baseline="central">-</text>
+    <rect x="394" y="46" width="44" height="48" rx="8" fill="#f0fdfa" stroke="#5eead4" stroke-width="1"/><text x="416" y="64" fill="#115e59" dominant-baseline="central">x</text>
+    <rect x="446" y="46" width="44" height="48" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1"/><text x="468" y="64" fill="#92400e" dominant-baseline="central">r</text>
+    <rect x="498" y="46" width="44" height="48" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1"/><text x="520" y="64" fill="#92400e" dominant-baseline="central">-</text>
+    <rect x="550" y="46" width="44" height="48" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1"/><text x="572" y="64" fill="#92400e" dominant-baseline="central">-</text>
+  </g>
+  <g font-size="12" fill="#64748b" text-anchor="middle">
+    <text x="104" y="118">类型</text><text x="156" y="118">读</text><text x="208" y="118">写</text><text x="260" y="118">执行</text>
+    <text x="312" y="118">读</text><text x="364" y="118">无</text><text x="416" y="118">执行</text>
+    <text x="468" y="118">读</text><text x="520" y="118">无</text><text x="572" y="118">无</text>
+  </g>
+</svg>
+<figcaption><code>-rwxr-xr--</code>：主人可读写执行，组员可读可执行不能写，外人只读。</figcaption>
+</figure>
+
+<h2 class="teal">三、用户与用户组的关系</h2>
+<p>要理解文件头上的"属主""属组"，得先认识 Linux 里的用户和组。每个使用者都有用户名（如 <code>alice</code>），出生时归属至少一个用户组。<strong>组（group）本质上是用户的集合</strong>，是给一批人统一发权限的方便法门。一个用户可以同时待在几个组里——出生时的主组（primary group），以及后来被拉进去的附加组。</p>
+<p>文件记下"属主是谁、属组是谁"，等于同时记下了"这是我的私人物品"和"哪些同伴可以共享"。</p>
+<figure>
+<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="用户与用户组的多对多隶属关系">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <text x="140" y="28" text-anchor="middle" font-size="14" font-weight="600" fill="#334155">用户 user</text>
+  <text x="540" y="28" text-anchor="middle" font-size="14" font-weight="600" fill="#334155">用户组 group</text>
+  <g font-size="15" font-weight="600" text-anchor="middle">
+    <rect x="60" y="46" width="160" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="140" y="68" fill="#334155" dominant-baseline="central">alice</text>
+    <rect x="60" y="106" width="160" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="140" y="128" fill="#334155" dominant-baseline="central">bob</text>
+    <rect x="60" y="166" width="160" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="140" y="188" fill="#334155" dominant-baseline="central">carol</text>
+    <rect x="460" y="76" width="160" height="44" rx="8" fill="#eff6ff" stroke="#93c5fd"/><text x="540" y="98" fill="#1d4ed8" dominant-baseline="central">dev</text>
+    <rect x="460" y="156" width="160" height="44" rx="8" fill="#f0fdfa" stroke="#5eead4"/><text x="540" y="178" fill="#0f766e" dominant-baseline="central">ops</text>
+  </g>
+  <g stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#ah)">
+    <path d="M220 68 L458 94"/><path d="M220 72 L458 170"/>
+    <path d="M220 128 L458 98"/><path d="M220 188 L458 178"/>
+  </g>
+  <text x="340" y="238" text-anchor="middle" font-size="13" fill="#64748b">alice 同时属于 dev 和 ops；一个组里也能有多个用户</text>
+</svg>
+<figcaption>组用于批量授予权限：用户与组是多对多关系。</figcaption>
+</figure>
+
+<h2 class="teal">四、属主与属组，是在文件出生那一刻定下的</h2>
+<p>前面我们一直在说"这个文件的属主是 alice、属组是 dev"。可这两个名字到底是谁写上去的？答案有点像出生登记：它们不是事后贴的标签，而是<strong>文件被创建的那一瞬间</strong>，由内核亲手盖上的两个戳。</p>
+<p>要把这件事讲圆，得先说人是从哪来的。系统里每个账号都是管理员用 <code>useradd</code> 之类命令建出来的，内核给它分一个数字编号，叫<strong>用户 ID（UID）</strong>；名字（比如 alice）只是 <code>/etc/passwd</code> 里给这个数字起的"别名"。组也一样，由 <code>groupadd</code> 建立，有自己的数字编号<strong>组 ID（GID）</strong>，记在 <code>/etc/group</code> 里。而每个用户出生时就带着一个<strong>主组</strong>（primary group），写在 <code>/etc/passwd</code> 属于他的那一行。</p>
+<p>现在让 alice 敲下 <code>touch note.txt</code>。这一刻，内核要为新文件创建一个 inode，并往里面填两个 ID：</p>
+<figure>
+<svg viewBox="0 0 680 244" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="文件创建时由内核确定属主与属组的过程">
+  <defs><marker id="ah4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <g font-size="15" font-weight="600" text-anchor="middle">
+    <rect x="40" y="92" width="170" height="56" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="125" y="112" fill="#334155" dominant-baseline="central">alice 敲下 touch</text><text x="125" y="134" font-size="12" fill="#64748b" dominant-baseline="central">进程 euid = 1001</text>
+    <rect x="255" y="92" width="170" height="56" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="340" y="112" fill="#334155" dominant-baseline="central">内核创建 inode</text><text x="340" y="134" font-size="12" fill="#64748b" dominant-baseline="central">盖上两个身份戳</text>
+    <rect x="470" y="40" width="170" height="52" rx="8" fill="#eff6ff" stroke="#93c5fd"/><text x="555" y="59" fill="#1d4ed8" dominant-baseline="central">属主 = alice</text><text x="555" y="79" font-size="12" fill="#1d4ed8" dominant-baseline="central">取自 euid</text>
+    <rect x="470" y="132" width="170" height="52" rx="8" fill="#f0fdfa" stroke="#5eead4"/><text x="555" y="151" fill="#0f766e" dominant-baseline="central">属组 = dev</text><text x="555" y="171" font-size="12" fill="#0f766e" dominant-baseline="central">取自主组 GID</text>
+  </g>
+  <g stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#ah4)">
+    <path d="M210 120 L253 120"/>
+    <path d="M425 108 L468 68"/>
+    <path d="M425 132 L468 158"/>
+  </g>
+  <text x="340" y="222" text-anchor="middle" font-size="13" fill="#64748b">出生那一刻写进 inode 的两个 ID，就是文件一生的属主与属组</text>
+</svg>
+<figcaption>新文件的属主取自创建进程的有效用户 ID，属组默认取自该用户的主组。</figcaption>
+</figure>
+<p>换句话说，<strong>属主来自"发起创建的那个进程的有效用户 ID（euid）"，属组默认来自这个用户的主组</strong>。两个数字一旦写进 inode，文件就算有了"户口"。此后 <code>ls -l</code> 里你看到的 alice 和 dev，不过是系统把 UID、GID 查表翻译回来的名字；用 <code>ls -n</code> 看，它们的真身是一串数字。</p>
+<p>这里有个例外值得记一笔：如果文件诞生在一个设置了 <strong>setgid 位</strong>的目录里，属组就不跟创建者的主组走了，而是<strong>继承那个目录的属组</strong>。这正是团队协作的魔法——把共享目录设成 setgid，谁在里面新建文件，属组都自动归到团队组，组员天然就能共享。后面实战里我们会亲手设一次。</p>
+<div class="note">一句话记住：<code>touch</code> 时定归属，<code>chown</code>/<code>chgrp</code> 时改归属。除 setgid 目录外，新文件的身份就是"谁建的 + 他的主组"。这也是为什么用 <code>sudo</code> 建的文件往往属主是 root——内核认的是进程的有效身份，不是你屏幕上的用户名。</div>
+
+<h2 class="amber">五、权限判定：对号入座，只认一栏</h2>
+<p>一个人能同时属于好几个组，那访问文件时拿哪一栏权限卡他？答案是<strong>按次序对号入座、只认一栏、绝不叠加</strong>：</p>
+<ol class="steps">
+  <li>先看是不是属主——是，就只看属主那三位，后面两栏直接不看；</li>
+  <li>不是属主，再看属不属于文件的属组——是，就用属组那三位；</li>
+  <li>两样都不是，就是"其他人"，用最后一栏。</li>
+</ol>
+<div class="note">哪怕属组权限比属主还大，属主本人也只能按属主那栏走；属主权限再小，也不会拿属组的权限来"补"。顺序是硬规则。</div>
+<figure>
+<svg viewBox="0 0 680 314" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="权限判定的三步顺序">
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <g font-size="14" font-weight="600" text-anchor="middle">
+    <rect x="40" y="30" width="180" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="130" y="52" fill="#334155" dominant-baseline="central">某用户访问文件</text>
+    <rect x="40" y="100" width="180" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="130" y="122" fill="#334155" dominant-baseline="central">是属主吗？</text>
+    <rect x="40" y="170" width="180" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/><text x="130" y="192" fill="#334155" dominant-baseline="central">在属组里吗？</text>
+    <rect x="460" y="100" width="180" height="44" rx="8" fill="#eff6ff" stroke="#93c5fd"/><text x="550" y="122" fill="#1d4ed8" dominant-baseline="central">用属主那栏 rwx</text>
+    <rect x="460" y="170" width="180" height="44" rx="8" fill="#f0fdfa" stroke="#5eead4"/><text x="550" y="192" fill="#0f766e" dominant-baseline="central">用属组那栏 r-x</text>
+    <rect x="460" y="240" width="180" height="44" rx="8" fill="#fffbeb" stroke="#fcd34d"/><text x="550" y="262" fill="#b45309" dominant-baseline="central">用其他人那栏 r--</text>
+  </g>
+  <g stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#ah2)">
+    <path d="M130 74 L130 98"/><path d="M220 122 L458 122"/>
+    <path d="M130 144 L130 168"/><path d="M220 192 L458 192"/>
+    <path d="M130 214 L458 260"/>
+  </g>
+  <g font-size="12" fill="#64748b" text-anchor="middle">
+    <text x="340" y="115">是</text><text x="146" y="161">否</text>
+    <text x="340" y="185">是</text><text x="272" y="238">否</text>
+  </g>
+</svg>
+<figcaption>判定只匹配一次，命中即止。</figcaption>
+</figure>
+
+<h2>六、实战：团队协作共享项目目录</h2>
+<p>场景：<span class="u" style="color:#2563eb;font-weight:600">alice</span> 和 <span style="color:#0d9488;font-weight:600">bob</span> 都是开发组 <code>dev</code> 的成员，<code>ops</code> 组负责运维。三人要共同维护 <code>/srv/project</code>。我们一步步把权限配好。</p>
+
+<div class="term">
+  <div class="term-head"><i></i><i></i><i></i><span>terminal — 以 root 建立用户与组</span></div>
+  <div class="term-body">
+<span class="c"># 1. 建组、建用户，并把 alice / bob 放进 dev 组</span>
+<span class="p">$</span> sudo groupadd dev
+<span class="p">$</span> sudo useradd -m -g dev alice
+<span class="p">$</span> sudo useradd -m -g dev bob
+<span class="p">$</span> sudo usermod -aG ops alice      <span class="c"># alice 另加入 ops 附加组</span>
+<span class="p">$</span> id alice
+<span class="o">uid=1001(alice) gid=1001(dev) groups=1001(dev),1002(ops)</span>
+  </div>
+</div>
+
+<div class="term">
+  <div class="term-head"><i></i><i></i><i></i><span>terminal — alice 创建文件，属主属组自动继承</span></div>
+  <div class="term-body">
+<span class="p">alice$</span> mkdir -p /srv/project &amp;&amp; echo "v1" &gt; /srv/project/app.py
+<span class="p">alice$</span> ls -l /srv/project/app.py
+<span class="o">-rw-r--r-- 1 alice dev 3 Dec  9 15:30 app.py</span>
+<span class="c">#          ↑属主 ↑属组   ↑属主 rwx 中的 rw-；属组只有 r--；其他人 r--</span>
+<span class="c"># 默认：属主=创建者 alice，属组=alice 的主组 dev</span>
+  </div>
+</div>
+
+<div class="note">问题来了：bob 虽在 dev 组，但属组那栏只有 <code>r--</code>，他能读不能写。要让全组都能改，给属组补上写权限。</div>
+
+<div class="term">
+  <div class="term-head"><i></i><i></i><i></i><span>terminal — 调整属组权限 / 属组 / 属主</span></div>
+  <div class="term-body">
+<span class="c"># 2. 给属组加写权限 —— bob 现在可以编辑了</span>
+<span class="p">alice$</span> chmod g+w app.py
+<span class="p">alice$</span> ls -l app.py
+<span class="o">-rw-rw-r-- 1 alice dev 3 Dec  9 15:30 app.py</span>
+
+<span class="c"># 3. 不想让"其他人"读，去掉外人的 r</span>
+<span class="p">alice$</span> chmod o-r app.py
+<span class="o">-rw-rw---- 1 alice dev 3 Dec  9 15:30 app.py</span>
+
+<span class="c"># 4. 要把文件交给运维组共享：改属组</span>
+<span class="p">alice$</span> chgrp ops app.py
+<span class="o">-rw-rw---- 1 alice ops 3 Dec  9 15:30 app.py</span>
+
+<span class="c"># 5. 属主、属组一步到位（只有属主本人或 root 能改属主）</span>
+<span class="p">$</span> sudo chown alice:dev app.py
+<span class="o">-rw-rw---- 1 alice dev 3 Dec  9 15:30 app.py</span>
+
+<span class="c"># 6. 一劳永逸：给目录设 setgid，此后里面新建的文件自动继承目录属组</span>
+<span class="p">$</span> sudo chmod g+s /srv/project
+<span class="p">bob$</span> touch /srv/project/config.py
+<span class="p">bob$</span> ls -l /srv/project/config.py
+<span class="o">-rw-rw-r-- 1 bob dev 0 Dec  9 15:32 config.py</span>
+<span class="c"># 属组自动是 dev，而不是 bob 的主组——组员间天然可共享</span>
+  </div>
+</div>
+
+<h2>七、命令速查与小结</h2>
+<table>
+  <tr><th>命令</th><th>作用</th></tr>
+  <tr><td>chown alice file</td><td>改属主为 alice</td></tr>
+  <tr><td>chgrp dev file</td><td>改属组为 dev</td></tr>
+  <tr><td>chown alice:dev file</td><td>属主、属组一起改</td></tr>
+  <tr><td>chmod g+w file</td><td>给属组补写权限（也可用数字 775）</td></tr>
+  <tr><td>chmod 755 file</td><td>直接设定九位权限（r=4、w=2、x=1 相加）</td></tr>
+  <tr><td>usermod -aG dev alice</td><td>把 alice 加入 dev 附加组</td></tr>
+  <tr><td>chmod g+s /srv/project</td><td>给目录设 setgid，新文件继承目录属组</td></tr>
+  <tr><td>ls -n file</td><td>以数字 UID/GID 形式查看属主属组</td></tr>
+</table>
+<div class="summary">
+  <p><strong>属主</strong>是文件的"私人主人"，<strong>属组</strong>是默认共享给的那批"同伴"，<strong>其他人</strong>是剩下的所有人。</p>
+  <p>Linux 把用户装进组、把文件挂上属主和属组，再用 <code>rwx</code> 九宫格一配，就在多人的机器上划出了每个人各自的边界。</p>
+</div>
+
+<footer>Linux 文件属主与属组 · 讲解整理为单页 HTML，可直接在浏览器打开。</footer>
+
+</div>
+</body>
+</html>
