@@ -1,2 +1,1 @@
-# Linux-Soft-Links-vs-Hard-Links
-讲解Linux软硬链接
+讲解Linux操作系统中的重要知识点。
